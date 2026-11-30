@@ -2,6 +2,15 @@
 
 All notable changes are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.3](https://github.com/andrewtryder/py-herohealth/compare/herohealth-v0.1.2...herohealth-v0.1.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* add CLI version reporting ([21fb6b0](https://github.com/andrewtryder/py-herohealth/commit/21fb6b07d4804d99c3075fedf965e05386b9b95e))
+* improve account selection and credential cache reliability ([6ffb1c8](https://github.com/andrewtryder/py-herohealth/commit/6ffb1c858372682b54acb54e67c46c97c2611021))
+* improve resource cleanup and private file permissions ([59c2bdf](https://github.com/andrewtryder/py-herohealth/commit/59c2bdf4559e0976135c6f68cdb01dac26c2910b))
+
 ## [Unreleased]
 
 ## [0.1.2] - 2026-11-30
