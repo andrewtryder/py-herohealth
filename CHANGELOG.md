@@ -2,7 +2,14 @@
 
 All notable changes are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [0.1.0]
+## [Unreleased]
+
+### Changed
+
+- Modernize CI, development tooling, package metadata, and contributor documentation.
+- Add minimum dependency, cross-platform, and source-distribution validation to CI.
+
+## [0.1.0] - 2026-11-30
 
 ### Added
 
