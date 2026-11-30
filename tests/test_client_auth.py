@@ -1,3 +1,4 @@
+import os
 import time
 
 import httpx
@@ -138,6 +139,7 @@ def test_multiple_accounts_require_explicit_selection(tmp_path, monkeypatch):
             client._maybe_discover_account()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission model required")
 def test_unreadable_cache_raises_auth_error(tmp_path):
     from herohealth import AuthError
 
