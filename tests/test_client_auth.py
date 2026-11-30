@@ -119,6 +119,36 @@ def test_tokens_are_replaced_with_private_permissions(tmp_path):
     assert TokenSet.load(path).access_token == "new-token"
     if os.name == "posix":
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    else:
+        assert path.is_file()
+        assert "new-token" in path.read_text(encoding="utf-8")
+
+
+def test_multiple_accounts_require_explicit_selection(tmp_path, monkeypatch):
+    from herohealth import AuthError
+
+    monkeypatch.delenv("HERO_ACCOUNT_ID", raising=False)
+    with HeroClient(token_path=tmp_path / "tokens") as client:
+        monkeypatch.setattr(
+            client.caregivers,
+            "patient_list",
+            lambda: [{"account_id": "acct-a"}, {"account_id": "acct-b"}],
+        )
+        with pytest.raises(AuthError, match="HERO_ACCOUNT_ID"):
+            client._maybe_discover_account()
+
+
+def test_unreadable_cache_raises_auth_error(tmp_path):
+    from herohealth import AuthError
+
+    path = tmp_path / "tokens.json"
+    path.write_text('{"access_token": "cached"}')
+    path.chmod(0o000)
+    try:
+        with pytest.raises(AuthError, match="Unable to read cached token data"):
+            TokenSet.load(path)
+    finally:
+        path.chmod(0o600)
 
 
 def test_client_loads_dotenv_from_working_directory(tmp_path, monkeypatch):
