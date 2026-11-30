@@ -167,13 +167,20 @@ class TokenSet:
 
     def save(self, path: Path) -> None:
         """Save tokens to a private file at path."""
-        write_private_text(path, json.dumps(asdict(self), indent=2))
+        try:
+            write_private_text(path, json.dumps(asdict(self), indent=2))
+        except OSError as err:
+            raise AuthError("Unable to persist cached token data") from err
 
     @classmethod
     def load(cls, path: Path) -> "TokenSet":
         """Load tokens from a saved token file."""
         try:
-            data = json.loads(path.read_text())
+            try:
+                raw = path.read_text()
+            except OSError as err:
+                raise AuthError("Unable to read cached token data") from err
+            data = json.loads(raw)
             if not isinstance(data, dict):
                 raise ValueError
             if "access_token" not in data and data.get("refresh_token"):
@@ -181,6 +188,8 @@ class TokenSet:
             token = cls(**data)
             token._validate(allow_refresh_only=True)
             return token
+        except json.JSONDecodeError:
+            raise AuthError("Invalid cached token data") from None
         except (ValueError, TypeError, OverflowError):
             raise AuthError("Invalid cached token data") from None
 

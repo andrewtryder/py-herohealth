@@ -293,8 +293,15 @@ class HeroClient:
             self.account_id = ids[0]
         elif len(ids) > 1:
             requested = os.getenv("HERO_ACCOUNT_ID", "").strip()
-            if requested and requested in ids:
-                self.account_id = requested
+            if requested:
+                if requested in ids:
+                    self.account_id = requested
+                else:
+                    raise AuthError("HERO_ACCOUNT_ID does not match any discovered account")
+            else:
+                raise AuthError(
+                    "Multiple Hero accounts available; set HERO_ACCOUNT_ID to select one"
+                )
 
     def ensure_auth(self) -> TokenSet:
         """Return valid tokens, logging in or refreshing as needed."""
@@ -315,8 +322,19 @@ class HeroClient:
 
     def close(self) -> None:
         """Close the HTTP clients and release their connections."""
-        self._http.close()
-        self._auth_http.close()
+        first: BaseException | None = None
+        try:
+            self._http.close()
+        except Exception as err:
+            first = err
+        try:
+            self._auth_http.close()
+        except Exception as err:
+            if first is None:
+                first = err
+        self.oauth.close()
+        if first is not None:
+            raise first
 
     def __enter__(self) -> "HeroClient":
         return self
