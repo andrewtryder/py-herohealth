@@ -35,6 +35,8 @@ def check_names(names: list[str]) -> None:
 def check_metadata(raw: str) -> str:
     metadata = email.message_from_string(raw)
     assert metadata["Name"] == "herohealth"
+    assert metadata["License-Expression"] == "MIT"
+    assert "LICENSE" in metadata.get_all("License-File", [])
     match = re.search(r'^__version__ = "([^"]+)"$', VERSION_SOURCE.read_text(), re.M)
     assert match is not None and metadata["Version"] == match.group(1)
     assert SpecifierSet(metadata["Requires-Python"]) == SpecifierSet(">=3.12,<3.15")
@@ -75,12 +77,16 @@ def run() -> None:
     with zipfile.ZipFile(wheels[0]) as wheel:
         names = wheel.namelist()
         check_names(names)
+        assert any(name.endswith(".dist-info/licenses/LICENSE") for name in names)
+        assert "herohealth/__init__.py" in names and "herohealth/cli.py" in names
         metadata_paths = [name for name in names if name.endswith(".dist-info/METADATA")]
         assert len(metadata_paths) == 1
         version = check_metadata(wheel.read(metadata_paths[0]).decode("utf-8"))
     with tarfile.open(sdists[0], "r:gz") as sdist:
         names = sdist.getnames()
         check_names(names)
+        for required in ("LICENSE", "README.md", "SECURITY.md", "pyproject.toml"):
+            assert any(name.endswith("/" + required) for name in names), required
         metadata_paths = [
             member for member in sdist.getmembers() if member.name.endswith("/PKG-INFO")
         ]
@@ -88,6 +94,14 @@ def run() -> None:
         stream = sdist.extractfile(metadata_paths[0])
         assert stream is not None
         assert check_metadata(stream.read().decode("utf-8")) == version
+    for artifact in (wheels[0], sdists[0]):
+        verify_install(artifact, version, args.runtime_requirements)
+    print(
+        f"Validated {len(names)} sdist files, {len(files_from_wheel(wheels[0]))} wheel files and both clean installations."
+    )
+
+
+def verify_install(artifact: Path, version: str, runtime_requirements: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="herohealth-release-check-") as directory:
         root = Path(directory)
         venv = root / "venv"
@@ -97,7 +111,7 @@ def run() -> None:
         bindir = venv / ("Scripts" if os.name == "nt" else "bin")
         python = bindir / ("python.exe" if os.name == "nt" else "python")
         subprocess.run(
-            [str(python), "-m", "pip", "install", str(wheels[0].resolve())],
+            [str(python), "-m", "pip", "install", str(artifact.resolve())],
             cwd=root,
             env=env,
             check=True,
@@ -143,10 +157,8 @@ with HeroClient(token_path=Path("tokens.json")) as client:
             if item["name"].lower() not in excluded
         ]
         assert dependencies, "Runtime dependencies missing"
-        args.runtime_requirements.write_text("\n".join(sorted(dependencies)) + "\n")
-        print(
-            f"Validated {len(names)} sdist files, {len(files_from_wheel(wheels[0]))} wheel files and clean installation."
-        )
+        if artifact.suffix == ".whl":
+            runtime_requirements.write_text("\n".join(sorted(dependencies)) + "\n")
 
 
 def files_from_wheel(path: Path) -> list[str]:

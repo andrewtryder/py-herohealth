@@ -17,11 +17,15 @@ def metadata(
     *,
     filelock="filelock>=4.2.1,<5",
     dotenv="python-dotenv>=1.2.2,<2",
+    license_expression="MIT",
+    license_file="LICENSE",
     body="See [research](https://github.com/example/research).",
 ):
     message = EmailMessage()
     message["Name"] = "herohealth"
     message["Version"] = "0.1.0"
+    message["License-Expression"] = license_expression
+    message["License-File"] = license_file
     message["Requires-Python"] = ">=3.12,<3.15"
     message["Requires-Dist"] = filelock
     message["Requires-Dist"] = dotenv
@@ -42,6 +46,8 @@ def test_release_metadata_accepts_matching_tag(monkeypatch):
     [
         {"filelock": "filelock>=3.13,<4"},
         {"dotenv": "python-dotenv>=1,<2"},
+        {"license_expression": "Apache-2.0"},
+        {"license_file": "OTHER"},
         {"body": "See [research](docs/research/README.md)."},
     ],
 )
@@ -70,3 +76,15 @@ def test_release_metadata_rejects_mismatched_tag(monkeypatch):
 def test_release_artifact_rejects_forbidden_files(bad_name):
     with pytest.raises(AssertionError):
         release_checks.check_names(["project/herohealth/py.typed", bad_name])
+
+
+def test_manual_release_validation_downloads_artifact_without_publishing():
+    workflow = (SCRIPT.parents[1] / "workflows/release.yml").read_text()
+    verify, publish = workflow.split("  publish:\n", 1)
+    assert "  workflow_dispatch:" in verify
+    assert "  verify-artifact:" in verify
+    assert "actions/download-artifact@" in verify
+    assert "id-token: write" not in verify
+    assert "github.event_name == 'push'" in publish
+    assert "startsWith(github.ref, 'refs/tags/v')" in publish
+    assert "needs: [validate, verify-artifact]" in publish
