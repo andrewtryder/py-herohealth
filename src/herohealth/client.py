@@ -97,6 +97,7 @@ class HeroClient:
         self.token_path = self.config.token_path
         self.account_id = self.config.account_id
         self._persist_tokens = self.config.persist_tokens
+        self._account_discovery_unresolved = False
         self.tokens: TokenSet | None = None
         self._owns_http = http is None
         self._owns_auth_http = auth_http is None
@@ -248,13 +249,11 @@ class HeroClient:
         with self._auth_refresh_lock():
             if self.token_path.exists():
                 cached = TokenSet.load(self.token_path)
-                if (
-                    cached.refresh_token == refresh_token
-                    and cached.access_token
-                    and not cached.expired
-                ):
+                if cached.access_token and not cached.expired:
                     self.tokens = cached
                     return cached
+                if cached.refresh_token:
+                    refresh_token = cached.refresh_token
             self.tokens = self.oauth.refresh(refresh_token)
             self._save_tokens()
             return self.tokens
@@ -276,20 +275,24 @@ class HeroClient:
             self.tokens = env_tokens
             self._save_tokens()
             self._maybe_discover_account()
+            self._ensure_account_ready()
             return self.tokens
         if env_tokens and env_tokens.refresh_token:
             self.tokens = self._refresh_tokens_locked(env_tokens.refresh_token)
             self._maybe_discover_account()
+            self._ensure_account_ready()
             return self.tokens
         if self.token_path.exists():
             cached = TokenSet.load(self.token_path)
             if cached.refresh_token and (not cached.access_token or cached.expired):
                 self.tokens = self._refresh_tokens_locked(cached.refresh_token)
                 self._maybe_discover_account()
+                self._ensure_account_ready()
                 return self.tokens
             if cached.access_token and not cached.expired:
                 self.tokens = cached
                 self._maybe_discover_account()
+                self._ensure_account_ready()
                 return self.tokens
 
         creds = credentials_from_env()
@@ -298,6 +301,7 @@ class HeroClient:
             self.tokens = self.oauth.login_with_password(email, password)
             self._save_tokens()
             self._maybe_discover_account()
+            self._ensure_account_ready()
             return self.tokens
 
         raise AuthError(
@@ -307,12 +311,14 @@ class HeroClient:
 
     def _maybe_discover_account(self) -> None:
         if self.account_id:
+            self._account_discovery_unresolved = False
             return
         try:
             accounts = self.caregivers.patient_list()
         except RateLimitError:
             raise
         except (httpx.HTTPError, ValueError):
+            self._account_discovery_unresolved = True
             return
         ids: list[str] = []
         if isinstance(accounts, list):
@@ -322,16 +328,20 @@ class HeroClient:
         else:
             rows = []
         if not isinstance(rows, list):
+            self._account_discovery_unresolved = True
             return
         for row in rows:
             if not isinstance(row, dict):
+                self._account_discovery_unresolved = True
                 return
             account = row.get("account_id")
             if not isinstance(account, str) or not account.strip():
+                self._account_discovery_unresolved = True
                 return
             ids.append(account)
         if len(ids) == 1:
             self.account_id = ids[0]
+            self._account_discovery_unresolved = False
         elif len(ids) > 1:
             requested = os.getenv("HERO_ACCOUNT_ID", "").strip()
             if requested:
@@ -343,11 +353,23 @@ class HeroClient:
                 raise AuthError(
                     "Multiple Hero accounts available; set HERO_ACCOUNT_ID to select one"
                 )
+        else:
+            self._account_discovery_unresolved = False
+
+    def _ensure_account_ready(self) -> None:
+        if self.account_id or not self._account_discovery_unresolved:
+            return
+        raise AuthError(
+            "account selection is unresolved after a failed account discovery attempt; "
+            "set HERO_ACCOUNT_ID or retry authentication"
+        )
 
     def ensure_auth(self) -> TokenSet:
         """Return valid tokens, logging in or refreshing as needed."""
         if self.tokens is None:
-            return self.login()
+            tokens = self.login()
+            self._ensure_account_ready()
+            return tokens
         try:
             self.tokens._validate(allow_refresh_only=True)
         except (ValueError, OverflowError):
@@ -358,6 +380,7 @@ class HeroClient:
             raise AuthError("access token expired and cannot be refreshed")
         if not self.tokens.access_token:
             raise AuthError("missing access_token")
+        self._ensure_account_ready()
         return self.tokens
 
     def close(self) -> None:
