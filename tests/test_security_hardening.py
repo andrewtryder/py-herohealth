@@ -35,7 +35,9 @@ def test_network_guard_blocks_real_outbound_connections():
     ],
 )
 def test_client_rejects_insecure_configured_origins(url):
-    with pytest.raises(ValueError):
+    from herohealth import ConfigurationError
+
+    with pytest.raises((ValueError, ConfigurationError)):
         HeroClient(api_url=url)
     with pytest.raises(ValueError):
         OAuthClient(issuer=url)
