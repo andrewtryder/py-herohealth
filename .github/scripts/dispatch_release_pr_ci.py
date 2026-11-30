@@ -32,7 +32,7 @@ def parse_prs_output(raw: str) -> list[dict[str, Any]]:
     return [entry for entry in data if isinstance(entry, dict)]
 
 
-def resolve_pr_number(repository: str, prs: list[dict[str, Any]]) -> int:
+def resolve_pr_number(repository: str, prs: list[dict[str, Any]]) -> int | None:
     if prs:
         number = prs[0].get("number")
         if isinstance(number, int):
@@ -68,7 +68,7 @@ def resolve_pr_number(repository: str, prs: list[dict[str, Any]]) -> int:
         )
     candidates = json.loads(result.stdout or "[]")
     if not candidates:
-        raise SystemExit("No open Release Please pull request found.")
+        return None
     number = candidates[0].get("number")
     if not isinstance(number, int):
         raise SystemExit("Open release pull request is missing a PR number.")
@@ -223,6 +223,9 @@ def main() -> None:
 
     prs = parse_prs_output(os.environ.get("PRS", ""))
     number = resolve_pr_number(repository, prs)
+    if number is None:
+        print("No open Release Please pull request to dispatch CI for.")
+        return
     details = fetch_pr_details(repository, number)
     validate_pr(repository, details)
 

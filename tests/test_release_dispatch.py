@@ -28,6 +28,17 @@ def test_normalize_tag_name_strips_ref_prefix():
     assert verify.normalize_tag_name("refs/tags/herohealth-v0.1.3") == "herohealth-v0.1.3"
 
 
+def test_resolve_pr_number_returns_none_when_no_open_pr(monkeypatch):
+    dispatch = _load(DISPATCH, "dispatch_release_pr_ci")
+    monkeypatch.setattr(dispatch, "parse_prs_output", lambda raw: [])
+    monkeypatch.setattr(
+        dispatch.subprocess,
+        "run",
+        lambda *a, **k: type("R", (), {"returncode": 0, "stdout": "[]", "stderr": ""})(),
+    )
+    assert dispatch.resolve_pr_number("owner/repo", []) is None
+
+
 def test_resolve_pr_number_from_fallback_list(monkeypatch):
     dispatch = _load(DISPATCH, "dispatch_release_pr_ci")
     monkeypatch.setattr(dispatch, "parse_prs_output", lambda raw: [])
@@ -151,7 +162,7 @@ def test_release_please_workflow_uses_dispatch_script():
     workflow = (ROOT / ".github/workflows/release-please.yml").read_text()
     assert "dispatch_release_pr_ci.py" in workflow
     assert "headSha" not in workflow
-    assert "prs !=" in workflow or "prs != ''" in workflow
+    assert "release-please.result == 'success'" in workflow
 
 
 def test_release_pr_gate_workflow_exists():
