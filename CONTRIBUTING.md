@@ -2,7 +2,7 @@
 
 Install Python 3.12, 3.13, or 3.14, then run `python -m pip install -e '.[dev]'` and `pre-commit install && pre-commit install --hook-type commit-msg`. Run `make lint` and `make test` before submitting changes. Use Conventional Commits, for example `fix: handle expired tokens`.
 
-The package currently supports Python 3.12–3.14. Linux runs the full minimum and latest dependency matrix; targeted macOS and Windows checks are included in CI. Platform-specific behavior is not a guarantee of device compatibility. Ruff and mypy versions are pinned in the development extra and mirrored in pre-commit; update both together.
+The package currently supports Python 3.12–3.14. CI runs the full minimum and latest dependency matrix on Ubuntu. Platform-specific behavior is not a guarantee of device compatibility. Ruff and mypy versions are pinned in the development extra and mirrored in pre-commit; update both together.
 
 The project is pre-1.0 and may change behavior between minor releases. Patch releases are intended for compatible fixes; API or protocol changes and their migration implications are documented in the changelog. Research-only wrappers and undocumented service responses may change without notice.
 

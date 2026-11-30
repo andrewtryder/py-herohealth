@@ -25,7 +25,7 @@ A maintenance release focused on usability, documentation, package presentation,
 - Update GitHub Actions to modern, immutable release pins.
 - Update pre-commit hooks, Ruff, and mypy.
 - Add GitHub Actions security analysis with zizmor.
-- Expand minimum-dependency testing and targeted macOS and Windows validation.
+- Expand minimum-dependency testing on Ubuntu.
 - Improve scheduled dependency auditing and release artifact verification.
 
 ## [0.1.0] - 2026-11-30
