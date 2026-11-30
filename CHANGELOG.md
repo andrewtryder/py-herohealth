@@ -2,6 +2,21 @@
 
 All notable changes are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0](https://github.com/andrewtryder/py-herohealth/compare/v0.1.3...v0.2.0) (2026-11-30)
+
+
+### Features
+
+* add HeroClientConfig and typed HTTP helpers ([b9fdcf1](https://github.com/andrewtryder/py-herohealth/commit/b9fdcf1cd6b4f726713ef10184a962c537dbcf9f))
+* export configuration and validation error types ([a3fc0c0](https://github.com/andrewtryder/py-herohealth/commit/a3fc0c08c4cfb2afc3c6b45a3c057da5bfdcec06))
+* support config, transport injection, and refresh locking ([8d7d188](https://github.com/andrewtryder/py-herohealth/commit/8d7d188a61c42169dc5a115f2d5440e869298671))
+
+
+### Bug Fixes
+
+* coordinate refresh rotation and unresolved account discovery ([9a9c205](https://github.com/andrewtryder/py-herohealth/commit/9a9c2058a9d84b5a3bab657bc946b8c4e73f7d30))
+* validate HeroClientConfig for all construction paths ([af2eaa2](https://github.com/andrewtryder/py-herohealth/commit/af2eaa22e0eac1a791ac05ebbb02531a25befb5e))
+
 ## [0.1.3](https://github.com/andrewtryder/py-herohealth/compare/herohealth-v0.1.2...herohealth-v0.1.3) (2026-11-30)
 
 
