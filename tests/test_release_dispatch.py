@@ -28,35 +28,63 @@ def test_normalize_tag_name_strips_ref_prefix():
     assert verify.normalize_tag_name("refs/tags/herohealth-v0.1.3") == "herohealth-v0.1.3"
 
 
-def test_dispatch_release_pr_ci_requires_pr_number(monkeypatch):
+def test_resolve_pr_number_from_fallback_list(monkeypatch):
     dispatch = _load(DISPATCH, "dispatch_release_pr_ci")
-    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
-    monkeypatch.setenv("PRS", json.dumps([{"version": "0.2.0"}]))
-    with pytest.raises(SystemExit, match="numeric PR number"):
-        dispatch.main()
+    monkeypatch.setattr(dispatch, "parse_prs_output", lambda raw: [])
+    monkeypatch.setattr(
+        dispatch.subprocess,
+        "run",
+        lambda *a, **k: type(
+            "R", (), {"returncode": 0, "stdout": json.dumps([{"number": 9}]), "stderr": ""}
+        )(),
+    )
+    assert dispatch.resolve_pr_number("owner/repo", []) == 9
 
 
-def test_dispatch_release_pr_ci_dispatches_head_oid(monkeypatch):
+def test_validate_pr_rejects_behind_merge_state():
     dispatch = _load(DISPATCH, "dispatch_release_pr_ci")
+    with pytest.raises(SystemExit, match="BEHIND"):
+        dispatch.validate_pr(
+            "owner/repo",
+            {
+                "number": 7,
+                "state": "OPEN",
+                "title": "chore(main): release 0.2.1",
+                "baseRefName": "main",
+                "headRepository": {"nameWithOwner": "owner/repo"},
+                "mergeStateStatus": "BEHIND",
+            },
+        )
+
+
+def test_dispatch_release_pr_ci_uses_head_branch(monkeypatch):
+    dispatch = _load(DISPATCH, "dispatch_release_pr_ci")
+    head_sha = "abc123" * 5 + "abcd"
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
-    monkeypatch.setenv("PRS", json.dumps([{"number": 7, "headBranchName": "release/v0.2.0"}]))
+    monkeypatch.setenv("PRS", json.dumps([{"number": 7}]))
 
     calls: list[list[str]] = []
 
     def fake_run(argv, **kwargs):
         calls.append(list(argv))
-        if argv[:3] == ["gh", "pr", "view"]:
+        if argv[:4] == ["gh", "pr", "view", "7"]:
             payload = {
                 "number": 7,
-                "headRefOid": "abc123" * 5 + "abcd",
-                "headRefName": "release-please--branches--main",
+                "state": "OPEN",
+                "title": "chore(main): release 0.2.1",
+                "headRefOid": head_sha,
+                "headRefName": "release-please--branches--main--components--herohealth",
                 "baseRefName": "main",
                 "headRepository": {"nameWithOwner": "owner/repo"},
+                "mergeStateStatus": "CLEAN",
             }
             return type("R", (), {"returncode": 0, "stdout": json.dumps(payload), "stderr": ""})()
+        if argv[:3] == ["gh", "run", "list"]:
+            return type("R", (), {"returncode": 0, "stdout": json.dumps([]), "stderr": ""})()
         return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
     monkeypatch.setattr(dispatch.subprocess, "run", fake_run)
+    monkeypatch.setattr(dispatch, "verify_dispatch_run", lambda *a, **k: None)
     dispatch.main()
     assert calls[-1] == [
         "gh",
@@ -66,8 +94,49 @@ def test_dispatch_release_pr_ci_dispatches_head_oid(monkeypatch):
         "--repo",
         "owner/repo",
         "--ref",
-        "abc123" * 5 + "abcd",
+        "release-please--branches--main--components--herohealth",
     ]
+
+
+def test_dispatch_skips_duplicate_in_flight_run(monkeypatch):
+    dispatch = _load(DISPATCH, "dispatch_release_pr_ci")
+    head_sha = "dedup" * 8 + "dedu"
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setenv("PRS", json.dumps([{"number": 7}]))
+    dispatched: list[bool] = []
+
+    def fake_run(argv, **kwargs):
+        if argv[:4] == ["gh", "pr", "view", "7"]:
+            payload = {
+                "number": 7,
+                "state": "OPEN",
+                "title": "chore(main): release 0.2.1",
+                "headRefOid": head_sha,
+                "headRefName": "release-please--branches--main",
+                "baseRefName": "main",
+                "headRepository": {"nameWithOwner": "owner/repo"},
+                "mergeStateStatus": "CLEAN",
+            }
+            return type("R", (), {"returncode": 0, "stdout": json.dumps(payload), "stderr": ""})()
+        if argv[:3] == ["gh", "run", "list"]:
+            return type(
+                "R",
+                (),
+                {
+                    "returncode": 0,
+                    "stdout": json.dumps(
+                        [{"headSha": head_sha, "status": "in_progress", "databaseId": 1}]
+                    ),
+                    "stderr": "",
+                },
+            )()
+        if argv[:3] == ["gh", "workflow", "run"]:
+            dispatched.append(True)
+        return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(dispatch.subprocess, "run", fake_run)
+    dispatch.main()
+    assert dispatched == []
 
 
 def test_release_please_config_uses_v_prefixed_tags_only():
@@ -82,6 +151,18 @@ def test_release_please_workflow_uses_dispatch_script():
     workflow = (ROOT / ".github/workflows/release-please.yml").read_text()
     assert "dispatch_release_pr_ci.py" in workflow
     assert "headSha" not in workflow
+    assert "prs !=" in workflow or "prs != ''" in workflow
+
+
+def test_release_pr_gate_workflow_exists():
+    workflow = (ROOT / ".github/workflows/release-pr-gate.yml").read_text()
+    assert "mergeStateStatus" in workflow
+    assert "release-please--" in workflow
+
+
+def test_pr_title_workflow_runs_on_pull_request():
+    workflow = (ROOT / ".github/workflows/pr-title.yml").read_text()
+    assert "pull_request" in workflow
 
 
 def test_verify_release_dispatch_rejects_component_prefixed_tag(monkeypatch):

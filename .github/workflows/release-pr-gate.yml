@@ -1,0 +1,34 @@
+name: Release pull request gate
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  pull-requests: read
+concurrency:
+  group: release-pr-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  up-to-date:
+    if: startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require release PR to include latest main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          state="$(gh pr view "${{ github.event.pull_request.number }}" \
+            --repo "${{ github.repository }}" \
+            --json mergeStateStatus -q .mergeStateStatus)"
+          echo "mergeStateStatus=${state}"
+          upper="$(printf '%s' "$state" | tr '[:lower:]' '[:upper:]')"
+          case "$upper" in
+            BEHIND|DIRTY)
+              echo "Release pull request is not up to date with main." >&2
+              exit 1
+              ;;
+            *)
+              echo "Release pull request merge state is acceptable."
+              ;;
+          esac

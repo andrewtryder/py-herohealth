@@ -29,7 +29,9 @@ jobs:
           include-component-in-tag: false
   dispatch-ci:
     needs: release-please
-    if: needs.release-please.outputs.prs_created == 'true'
+    if: >-
+      needs.release-please.outputs.prs_created == 'true' ||
+      needs.release-please.outputs.prs != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
