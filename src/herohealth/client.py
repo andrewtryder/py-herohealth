@@ -255,6 +255,13 @@ class HeroClient:
         if cached_endpoint != expected_endpoint or cached_client != expected_client:
             raise AuthError("cached credentials belong to a different OAuth configuration")
 
+    def _assert_cache_session(self, cached: TokenSet, *, requested_refresh: str | None) -> None:
+        """Reject cache adopt when the caller's refresh token is for a different session."""
+        if not requested_refresh or not cached.refresh_token:
+            return
+        if requested_refresh != cached.refresh_token:
+            raise AuthError("cached credentials belong to a different credential session")
+
     def _stamp_token_context(self) -> None:
         if self.tokens is None:
             return
@@ -295,6 +302,7 @@ class HeroClient:
                 cached = TokenSet.load(self.token_path)
                 self._assert_cache_context(cached)
                 if cached.access_token and not cached.expired:
+                    self._assert_cache_session(cached, requested_refresh=refresh_token)
                     self.tokens = cached
                     return cached
                 if cached.refresh_token:

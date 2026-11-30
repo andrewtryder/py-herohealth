@@ -233,6 +233,24 @@ def test_refresh_rejects_foreign_oauth_context(tmp_path):
         client._refresh_tokens_locked("foreign-refresh")
 
 
+def test_refresh_rejects_foreign_session_at_same_oauth_context(tmp_path):
+    from herohealth.auth import TokenSet
+    from herohealth.config import DEFAULT_OAUTH_CLIENT_ID, DEFAULT_OAUTH_ENDPOINT
+
+    path = tmp_path / "tokens.json"
+    foreign = TokenSet(
+        access_token="other-user-access",
+        refresh_token="refresh-user-a",
+        expires_at=9_999_999_999,
+        oauth_endpoint=DEFAULT_OAUTH_ENDPOINT,
+        oauth_client_id=DEFAULT_OAUTH_CLIENT_ID,
+    )
+    foreign.save(path)
+    client = HeroClient(token_path=path)
+    with pytest.raises(AuthError, match="different credential session"):
+        client._refresh_tokens_locked("refresh-user-b")
+
+
 def test_legacy_cache_works_with_default_oauth_settings(tmp_path):
     from herohealth.auth import TokenSet
 
