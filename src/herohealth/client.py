@@ -5,12 +5,15 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from filelock import FileLock, Timeout as FileLockTimeout
 from dotenv import load_dotenv
 
 from . import api
+from ._json import JSONValue
+from ._security import https_origin
 from .auth import (
     AuthError,
     OAuthClient,
@@ -40,6 +43,17 @@ class HeroClient:
       1. ``HERO_ACCESS_TOKEN`` / ``HERO_REFRESH_TOKEN`` in env or ``.env``
       2. Cached ``~/.cache/herohealth/tokens.json`` (refresh if expired)
       3. Password+PKCE via ``HERO_USERNAME``/``HERO_EMAIL`` + ``HERO_PASSWORD``
+
+    Args:
+        api_url: Cloud API base URL; defaults to ``HERO_API_URL`` or Hero's cloud.
+        rtm_url: RTM base URL; defaults to ``HERO_RTM_URL`` or Hero's RTM service.
+        oauth_endpoint: Identity service base URL; defaults to ``HERO_OAUTH_ENDPOINT``.
+        oauth_client_id: OAuth client ID, overriding the environment and default.
+        token_path: Location of the token cache and dispense lock/journal directory.
+        account_id: Account header value; falls back to ``HERO_ACCOUNT_ID``.
+
+    Configured service origins must use HTTPS. Use as a context manager or call
+    :meth:`close` to release the client's HTTP connections.
     """
 
     def __init__(
@@ -62,6 +76,8 @@ class HeroClient:
         self.oauth_endpoint = (
             oauth_endpoint or os.getenv("HERO_OAUTH_ENDPOINT") or "https://id.herohealth.com/"
         ).rstrip("/")
+        self._trusted_origins = {https_origin(self.api_url), https_origin(self.rtm_url)}
+        https_origin(self.oauth_endpoint)
         self.oauth_client_id = (
             oauth_client_id
             or os.getenv("HERO_OAUTH_CLIENT_ID")
@@ -72,7 +88,7 @@ class HeroClient:
         self.tokens: TokenSet | None = None
         self._http = httpx.Client(
             timeout=60.0,
-            follow_redirects=True,
+            follow_redirects=False,
             headers={
                 "accept": "application/json, text/plain, */*",
                 "User-Agent": OKHTTP_USER_AGENT,
@@ -82,7 +98,7 @@ class HeroClient:
         # Separate cookie jar for IdP login HTML <-> form POST.
         self._auth_http = httpx.Client(
             timeout=60.0,
-            follow_redirects=True,
+            follow_redirects=False,
             headers={
                 "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036)"
             },
@@ -208,6 +224,11 @@ class HeroClient:
         """
         del interactive  # password flow replaces browser PKCE
         env_tokens = tokens_from_env()
+        if env_tokens:
+            try:
+                env_tokens._validate(allow_refresh_only=True)
+            except (ValueError, OverflowError):
+                raise AuthError("Invalid token data") from None
         if env_tokens and env_tokens.access_token and not env_tokens.expired:
             self.tokens = env_tokens
             self.tokens.save(self.token_path)
@@ -259,9 +280,15 @@ class HeroClient:
             rows = accounts.get("results", [])
         else:
             rows = []
+        if not isinstance(rows, list):
+            return
         for row in rows:
-            if isinstance(row, dict) and row.get("account_id"):
-                ids.append(str(row["account_id"]))
+            if not isinstance(row, dict):
+                return
+            account = row.get("account_id")
+            if not isinstance(account, str) or not account.strip():
+                return
+            ids.append(account)
         if len(ids) == 1:
             self.account_id = ids[0]
         elif len(ids) > 1:
@@ -273,7 +300,11 @@ class HeroClient:
         """Return valid tokens, logging in or refreshing as needed."""
         if self.tokens is None:
             return self.login()
-        if self.tokens.expired and self.tokens.refresh_token:
+        try:
+            self.tokens._validate(allow_refresh_only=True)
+        except (ValueError, OverflowError):
+            raise AuthError("Invalid token data") from None
+        if self.tokens.refresh_token and (not self.tokens.access_token or self.tokens.expired):
             self.tokens = self.oauth.refresh(self.tokens.refresh_token)
             self.tokens.save(self.token_path)
         if self.tokens.expired:
@@ -319,64 +350,85 @@ class HeroClient:
     ) -> httpx.Response:
         """Send a request and return its raw response without status checking.
 
-        Authenticated requests require a relative path; account and bearer
-        headers are supplied automatically.
+        Requests are restricted to configured HTTPS origins. Authenticated
+        requests require a relative path; account and bearer headers are
+        supplied automatically.
+        Redirects are returned to the caller and are never followed here.
         """
         base = (base or self.api_url).rstrip("/") + "/"
-        if trailing_slash and not path.startswith("http"):
+        parsed = urlsplit(path)
+        absolute = bool(parsed.scheme or parsed.netloc or path.startswith("//"))
+        if trailing_slash and not absolute:
             path = _with_trailing_slash(path)
-        url = path if path.startswith("http") else base + path.lstrip("/")
-        if auth and path.startswith("http"):
+        url = path if absolute else base + path.lstrip("/")
+        if auth and absolute:
             raise ValueError("authenticated requests require a relative path")
         hdrs = dict(headers or {})
+        carries_credentials = auth or any(
+            key.lower() in {"authorization", "cookie", "x-hero-account", "proxy-authorization"}
+            for key in hdrs
+        )
+        carries_credentials = (
+            carries_credentials
+            or bool(self._http.cookies)
+            or (self._http.auth is not None)
+            or any(
+                key.lower() in {"authorization", "cookie", "x-hero-account", "proxy-authorization"}
+                for key in self._http.headers
+            )
+        )
+        if https_origin(url) not in self._trusted_origins:
+            raise ValueError("requests require a configured HTTPS origin")
+        if carries_credentials and any(
+            key.lower() == "host" for key in (*hdrs, *self._http.headers)
+        ):
+            raise ValueError("credential-bearing requests cannot override the Host header")
         if auth:
+            hdrs = {
+                key: value
+                for key, value in hdrs.items()
+                if key.lower() not in {"authorization", "x-hero-account"}
+            }
             hdrs.update(self._auth_headers(account_id=account_id))
-        return self._http.request(method, url, params=params, json=json, data=data, headers=hdrs)
+        return self._http.request(
+            method, url, params=params, json=json, data=data, headers=hdrs, follow_redirects=False
+        )
 
-    def get_json(self, path: str, **kwargs: Any) -> Any:
+    def get_json(self, path: str, **kwargs: Any) -> JSONValue:
         """Send GET; raise RateLimitError on 429 or httpx.HTTPStatusError on errors."""
         r = self.request("GET", path, **kwargs)
-        self._raise(r)
-        if not r.content:
-            return None
-        return r.json()
+        return self._response_value(r, expect_json=True)
 
-    def post_json(self, path: str, body: Any = None, **kwargs: Any) -> Any:
+    def post_json(self, path: str, body: Any = None, **kwargs: Any) -> JSONValue:
         """Send POST; raise RateLimitError on 429 or httpx.HTTPStatusError on errors."""
         r = self.request("POST", path, json=body if body is not None else {}, **kwargs)
-        self._raise(r)
-        if not r.content:
-            return None
-        ctype = r.headers.get("content-type", "")
-        if "application/json" in ctype:
-            return r.json()
-        return r.text
+        return self._response_value(r)
 
-    def put_json(self, path: str, body: Any = None, **kwargs: Any) -> Any:
+    def put_json(self, path: str, body: Any = None, **kwargs: Any) -> JSONValue:
         """Send PUT; raise RateLimitError on 429 or httpx.HTTPStatusError on errors."""
         r = self.request("PUT", path, json=body if body is not None else {}, **kwargs)
-        self._raise(r)
-        if not r.content:
-            return None
-        return r.json() if "application/json" in r.headers.get("content-type", "") else r.text
+        return self._response_value(r)
 
-    def patch_json(self, path: str, body: Any = None, **kwargs: Any) -> Any:
+    def patch_json(self, path: str, body: Any = None, **kwargs: Any) -> JSONValue:
         """Send PATCH; raise RateLimitError on 429 or httpx.HTTPStatusError on errors."""
         r = self.request("PATCH", path, json=body if body is not None else {}, **kwargs)
-        self._raise(r)
-        if not r.content:
+        return self._response_value(r)
+
+    @classmethod
+    def _response_value(cls, response: httpx.Response, *, expect_json: bool = False) -> JSONValue:
+        cls._raise(response)
+        if not response.content:
             return None
-        ctype = r.headers.get("content-type", "")
-        if "application/json" in ctype:
-            return r.json()
-        return r.text
+        if expect_json or "application/json" in response.headers.get("content-type", ""):
+            return response.json()
+        return response.text
 
     @staticmethod
     def _raise(r: httpx.Response) -> None:
         raise_if_rate_limited(r, where="cloud API")
-        if r.status_code >= 400:
+        if r.status_code >= 300:
             raise httpx.HTTPStatusError(
-                f"{r.status_code} {r.request.method} {r.request.url}\n{r.text[:2000]}",
+                f"Hero API returned HTTP {r.status_code}",
                 request=r.request,
                 response=r,
             )

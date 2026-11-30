@@ -21,11 +21,12 @@ from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
 import httpx
 
 from ._storage import write_private_text
+from ._security import https_origin
 from .exceptions import HeroError
 
 DEFAULT_ISSUER = "https://id.herohealth.com"
@@ -134,25 +135,21 @@ def parse_callback(location: str | None, expected_state: str) -> str:
 
 
 def validate_login_destination(location: str, expected_base_url: str) -> str:
-    destination, expected = urlparse(location), urlparse(expected_base_url)
     try:
-        destination_port = destination.port or 443
-        expected_port = expected.port or 443
-    except ValueError as err:
-        raise AuthError("Hero login returned an unexpected destination") from err
-    if (
-        destination.scheme != "https"
-        or not destination.hostname
-        or destination.hostname.lower() != (expected.hostname or "").lower()
-        or destination_port != expected_port
-    ):
-        raise AuthError("Hero login returned an unexpected destination")
+        if https_origin(location) != https_origin(expected_base_url):
+            raise ValueError
+    except ValueError:
+        raise AuthError("Hero login returned an unexpected destination") from None
     return location
 
 
 @dataclass
 class TokenSet:
-    """OAuth tokens and their expiration; treat saved token files as secrets."""
+    """OAuth tokens and expiration time in Unix seconds.
+
+    Treat saved token files as secrets. A refresh-only cached token is accepted
+    and exchanged before an authenticated request is made.
+    """
 
     access_token: str = field(repr=False)
     refresh_token: str | None = field(default=None, repr=False)
@@ -175,23 +172,71 @@ class TokenSet:
     @classmethod
     def load(cls, path: Path) -> "TokenSet":
         """Load tokens from a saved token file."""
-        data = json.loads(path.read_text())
-        return cls(**data)
+        try:
+            data = json.loads(path.read_text())
+            if not isinstance(data, dict):
+                raise ValueError
+            if "access_token" not in data and data.get("refresh_token"):
+                data["access_token"] = ""
+            token = cls(**data)
+            token._validate(allow_refresh_only=True)
+            return token
+        except (ValueError, TypeError, OverflowError):
+            raise AuthError("Invalid cached token data") from None
+
+    def _validate(self, *, allow_refresh_only: bool = False) -> None:
+        if (
+            not isinstance(self.access_token, str)
+            or (not self.access_token.strip() and not (allow_refresh_only and self.refresh_token))
+            or any(ord(char) < 32 or ord(char) == 127 for char in self.access_token)
+        ):
+            raise ValueError("invalid access token")
+        if self.refresh_token is not None and (
+            not isinstance(self.refresh_token, str)
+            or not self.refresh_token.strip()
+            or any(ord(char) < 32 or ord(char) == 127 for char in self.refresh_token)
+        ):
+            raise ValueError("invalid refresh token")
+        if not isinstance(self.token_type, str) or self.token_type.lower() != "bearer":
+            raise ValueError("invalid token type")
+        if self.scope is not None and not isinstance(self.scope, str):
+            raise ValueError("invalid scope")
+        if self.raw is not None and not isinstance(self.raw, dict):
+            raise ValueError("invalid raw token data")
+        if self.expires_at is not None and (
+            isinstance(self.expires_at, bool)
+            or not isinstance(self.expires_at, (int, float))
+            or not math.isfinite(self.expires_at)
+        ):
+            raise ValueError("invalid expiration")
 
     @classmethod
     def from_token_response(cls, data: dict[str, Any]) -> "TokenSet":
         """Build tokens from an OAuth token response."""
-        expires_at = None
-        if "expires_in" in data:
-            expires_at = time.time() + float(data["expires_in"])
-        return cls(
-            access_token=data["access_token"],
-            refresh_token=data.get("refresh_token"),
-            token_type=data.get("token_type", "Bearer"),
-            expires_at=expires_at,
-            scope=data.get("scope"),
-            raw=data,
-        )
+        try:
+            if not isinstance(data, dict):
+                raise ValueError
+            expires_at = None
+            if "expires_in" in data:
+                value = data["expires_in"]
+                if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+                    raise ValueError
+                seconds = float(value)
+                if not math.isfinite(seconds) or seconds < 0:
+                    raise ValueError
+                expires_at = time.time() + seconds
+            token = cls(
+                access_token=data["access_token"],
+                refresh_token=data.get("refresh_token"),
+                token_type=data.get("token_type", "Bearer"),
+                expires_at=expires_at,
+                scope=data.get("scope"),
+                raw=data,
+            )
+            token._validate()
+            return token
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise AuthError("Invalid OAuth token response") from None
 
 
 class OAuthClient:
@@ -205,22 +250,50 @@ class OAuthClient:
         http: httpx.Client | None = None,
     ) -> None:
         self.client_id = client_id
+        https_origin(issuer)
         self.issuer = issuer.rstrip("/")
         self.redirect_uri = redirect_uri
         # Cookie jar required across GET login HTML -> POST credentials.
-        self._http = http or httpx.Client(
-            timeout=60.0,
-            follow_redirects=True,
-            headers={"User-Agent": ANDROID_USER_AGENT},
+        self._owns_http = http is None
+        self._http = (
+            http
+            if http is not None
+            else httpx.Client(
+                timeout=60.0,
+                follow_redirects=False,
+                headers={"User-Agent": ANDROID_USER_AGENT},
+            )
         )
         self._meta: dict[str, Any] | None = None
 
+    def close(self) -> None:
+        """Close the internally created transport; borrowed clients remain open."""
+        if self._owns_http:
+            self._http.close()
+
+    def __enter__(self) -> "OAuthClient":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
     def discover(self) -> dict[str, Any]:
         if self._meta is None:
-            r = self._http.get(self.issuer + META_PATH)
+            r = self._http.get(self.issuer + META_PATH, follow_redirects=False)
             raise_if_rate_limited(r, where="IdP discovery")
-            r.raise_for_status()
-            self._meta = r.json()
+            if r.status_code != 200:
+                raise httpx.HTTPStatusError(
+                    f"OAuth discovery failed (HTTP {r.status_code})",
+                    request=r.request,
+                    response=r,
+                )
+            try:
+                metadata = r.json()
+                if not isinstance(metadata, dict):
+                    raise ValueError
+            except ValueError:
+                raise AuthError("Invalid OAuth discovery response") from None
+            self._meta = metadata
         return self._meta
 
     def login_with_password(self, email: str, password: str) -> TokenSet:
@@ -236,14 +309,24 @@ class OAuthClient:
             "code_challenge_method": "S256",
         }
         login_url = f"{self.issuer}/login/?{urlencode(params)}"
-        r = self._http.get(
-            login_url,
-            headers={
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "User-Agent": ANDROID_USER_AGENT,
-            },
-        )
-        raise_if_rate_limited(r, where="IdP login page")
+        for _ in range(6):
+            r = self._http.get(
+                login_url,
+                follow_redirects=False,
+                headers={
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "User-Agent": ANDROID_USER_AGENT,
+                },
+            )
+            raise_if_rate_limited(r, where="IdP login page")
+            if r.status_code not in (301, 302, 303, 307, 308):
+                break
+            location = r.headers.get("Location")
+            if not location:
+                raise AuthError("Hero login redirect missing destination")
+            login_url = validate_login_destination(urljoin(login_url, location), self.issuer)
+        else:
+            raise AuthError("Too many Hero login redirects")
         if r.status_code != 200:
             raise AuthError(f"Hero login page returned HTTP {r.status_code}")
         post_url = validate_login_destination(str(r.url), self.issuer)
@@ -286,11 +369,15 @@ class OAuthClient:
                 "Accept": "application/json",
                 "User-Agent": ANDROID_USER_AGENT,
             },
+            follow_redirects=False,
         )
         raise_if_rate_limited(r, where="IdP token exchange")
-        if r.status_code >= 400:
-            raise AuthError(f"token exchange failed: {r.status_code} {r.text[:500]}")
-        return TokenSet.from_token_response(r.json())
+        if r.status_code != 200:
+            raise AuthError(f"token exchange failed: HTTP {r.status_code}")
+        try:
+            return TokenSet.from_token_response(r.json())
+        except ValueError:
+            raise AuthError("Invalid OAuth token response") from None
 
     def refresh(self, refresh_token: str) -> TokenSet:
         r = self._http.post(
@@ -304,11 +391,15 @@ class OAuthClient:
                 "Accept": "application/json",
                 "User-Agent": ANDROID_USER_AGENT,
             },
+            follow_redirects=False,
         )
         raise_if_rate_limited(r, where="IdP token refresh")
-        if r.status_code >= 400:
-            raise AuthError(f"refresh failed: {r.status_code} {r.text[:500]}")
-        tokens = TokenSet.from_token_response(r.json())
+        if r.status_code != 200:
+            raise AuthError(f"refresh failed: HTTP {r.status_code}")
+        try:
+            tokens = TokenSet.from_token_response(r.json())
+        except ValueError:
+            raise AuthError("Invalid OAuth token response") from None
         if not tokens.refresh_token:
             tokens.refresh_token = refresh_token
         return tokens

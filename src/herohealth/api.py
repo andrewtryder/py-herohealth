@@ -1,6 +1,6 @@
-"""Feature wrappers over Hero `/frontend/*` paths.
+"""Experimental wrappers over Hero `/frontend/*` paths.
 
-Known read endpoints use GET with trailing slash.
+Extracted endpoint names are research leads, not verified protocol contracts.
 Mutating helpers remain available but are safety-sensitive — prefer
 snapshot → restore for live experiments (see scripts/reversible_lab.py).
 """
@@ -30,7 +30,7 @@ class _API:
 class UserAPI(_API):
     """Operations for user endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 
@@ -106,7 +106,7 @@ class UserAPI(_API):
 class HomeAPI(_API):
     """Operations for home endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 
@@ -126,7 +126,7 @@ class HomeAPI(_API):
 class DeviceAPI(_API):
     """Operations for device endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 
@@ -198,7 +198,7 @@ class DeviceAPI(_API):
 class MedicationAPI(_API):
     """Operations for medication endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 
@@ -278,7 +278,7 @@ class MedicationAPI(_API):
 class ScheduleAPI(_API):
     """Operations for schedule endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 
@@ -338,7 +338,7 @@ class ScheduleAPI(_API):
 class CaregiverAPI(_API):
     """Operations for caregiver endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 
@@ -378,7 +378,7 @@ class CaregiverAPI(_API):
 class InsightsAPI(_API):
     """Operations for insights endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 
@@ -428,7 +428,7 @@ class InsightsAPI(_API):
 class SettingsAPI(_API):
     """Operations for settings endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 
@@ -484,7 +484,7 @@ class SettingsAPI(_API):
 class OnboardingAPI(_API):
     """Operations for onboarding endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 
@@ -624,7 +624,7 @@ class OnboardingAPI(_API):
 class RawAPI(_API):
     """Operations for raw endpoints.
 
-    Responses follow the observed service schema and may change. Mutating
+    Service response schemas are not verified and may change. Mutating
     operations can affect a live account or device.
     """
 

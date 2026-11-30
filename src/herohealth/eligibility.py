@@ -44,26 +44,43 @@ def evaluate_dispense_eligibility(
     next_scheduled: tuple[datetime, str] | None = None
     journal_blocked_reason: str | None = None
 
-    for day in (home or {}).get("dates", []):
+    if not isinstance(home, dict) or not isinstance(home.get("dates"), list):
+        return DispenseEligibility(False, reason="invalid_home_data")
+    if journal is not None and not isinstance(journal, Mapping):
+        return DispenseEligibility(False, reason="invalid_journal")
+
+    for day in home["dates"]:
         if not isinstance(day, dict):
-            continue
-        for slot in day.get("times", []):
-            if not isinstance(slot, dict):
-                continue
+            return DispenseEligibility(False, reason="invalid_home_data")
+        slots = day.get("times")
+        if not isinstance(slots, list):
+            return DispenseEligibility(False, reason="invalid_home_data")
+        for slot in slots:
+            if not isinstance(slot, dict) or not isinstance(slot.get("doses"), list):
+                return DispenseEligibility(False, reason="invalid_home_data")
             value = slot.get("scheduled_datetime")
-            if not isinstance(value, str) or (requested and value != requested):
+            if not isinstance(value, str):
+                return DispenseEligibility(False, reason="invalid_home_data")
+            doses = slot["doses"]
+            if any(
+                not isinstance(dose, dict)
+                or not isinstance(dose.get("state"), str)
+                or not dose["state"].strip()
+                for dose in doses
+            ):
+                return DispenseEligibility(False, reason="invalid_home_data")
+            if requested and value != requested:
                 continue
             try:
                 scheduled = parse_hero_datetime(value, device_tz)
             except (TypeError, ValueError, AttributeError):
-                continue
+                return DispenseEligibility(False, reason="invalid_home_data")
             if scheduled.tzinfo is None:
                 scheduled = scheduled.replace(tzinfo=now.tzinfo)
             if scheduled >= now and (next_scheduled is None or scheduled < next_scheduled[0]):
                 next_scheduled = (scheduled, value)
             if not any(
-                isinstance(dose, dict) and dose.get("state") == "time_to_take"
-                for dose in slot.get("doses", [])
+                isinstance(dose, dict) and dose.get("state") == "time_to_take" for dose in doses
             ):
                 continue
             opens_at = scheduled - DISPENSE_EARLY_WINDOW
@@ -73,6 +90,12 @@ def evaluate_dispense_eligibility(
                     status = (
                         journal[value].get("status") if isinstance(journal[value], dict) else None
                     )
+                    if not isinstance(status, str) or status not in {
+                        "start_sent",
+                        "outcome_unknown",
+                        "completed",
+                    }:
+                        return DispenseEligibility(False, reason="invalid_journal")
                     if status in {"start_sent", "outcome_unknown"}:
                         journal_blocked_reason = "dispense_outcome_unknown"
                         continue

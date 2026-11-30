@@ -27,13 +27,14 @@ herohealth = "herohealth.cli:main"
 path = "src/herohealth/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/scripts", "/README.md", "/LICENSE", "/CHANGELOG.md", "/CONTRIBUTING.md", "/pyproject.toml"]
+include = ["/src", "/README.md", "/LICENSE", "/CHANGELOG.md", "/CONTRIBUTING.md", "/pyproject.toml"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/herohealth"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["loopback: permit a controlled local socket integration test"]
 
 [tool.ruff]
 target-version = "py312"

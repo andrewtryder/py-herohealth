@@ -13,3 +13,5 @@ All notable changes are documented here following [Keep a Changelog](https://kee
 ### Changed
 
 - Support Python 3.12 through 3.14.
+- Reject untrusted credential destinations, credential-bearing redirects, malformed token data, and ambiguous dispense inputs.
+- Remove sensitive response content from HTTP and OAuth error messages and restrict published distribution contents.

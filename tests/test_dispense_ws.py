@@ -119,6 +119,7 @@ def test_preflight_reject():
             )
 
 
+@pytest.mark.loopback
 def test_real_websocket_preflight():
     import threading
 

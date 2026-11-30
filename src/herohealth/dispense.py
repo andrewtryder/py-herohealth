@@ -156,6 +156,15 @@ def _dispense(
                     if phase != DispensePhase.PREFLIGHT_SENT:
                         raise DispenseError(f"Unexpected preflight status in phase {phase.value}")
                     if (
+                        ("account_id" in body and not isinstance(body["account_id"], str))
+                        or (
+                            "scheduled_datetime" in body
+                            and not isinstance(body["scheduled_datetime"], str)
+                        )
+                        or body.get("error")
+                    ):
+                        raise DispenseError("Hero preflight check returned ambiguous data")
+                    if (
                         body.get("account_id")
                         and account_id
                         and str(body.get("account_id")) != str(account_id)
@@ -165,7 +174,13 @@ def _dispense(
                         body.get("scheduled_datetime")
                     ) != str(scheduled_datetime):
                         raise DispenseError("Preflight check scheduled datetime mismatch")
-                    if body.get("status") is not True and body.get("can_dispense") is not True:
+                    if (
+                        ("status" in body and not isinstance(body["status"], bool))
+                        or ("can_dispense" in body and not isinstance(body["can_dispense"], bool))
+                        or body.get("status") is False
+                        or body.get("can_dispense") is False
+                        or (body.get("status") is not True and body.get("can_dispense") is not True)
+                    ):
                         raise DispenseError("Hero preflight check rejected dispensing")
                     if dry_run:
                         return {
@@ -200,6 +215,8 @@ def _dispense(
                         raise DispenseError(
                             f"Unexpected dispense started event in phase {phase.value}"
                         )
+                    if "account_id" in body and not isinstance(body["account_id"], str):
+                        raise DispenseError("Dispense started account ID is invalid")
                     if (
                         body.get("account_id")
                         and account_id
@@ -212,6 +229,15 @@ def _dispense(
                         raise DispenseError(
                             f"Unexpected dispense completion in phase {phase.value}"
                         )
+                    if (
+                        ("account_id" in body and not isinstance(body["account_id"], str))
+                        or (
+                            "scheduled_datetime" in body
+                            and not isinstance(body["scheduled_datetime"], str)
+                        )
+                        or body.get("error")
+                    ):
+                        raise DispenseError("Hero completion returned ambiguous data")
                     if (
                         body.get("account_id")
                         and account_id
@@ -243,10 +269,10 @@ def _dispense(
         if start_sent:
             raise DispenseOutcomeUnknown("Dispense action timed out after start") from err
         raise DispenseError("Dispense action timed out") from err
-    except Exception as err:
+    except Exception:
         if start_sent:
-            raise DispenseOutcomeUnknown("Hero WebSocket failed after dispense started") from err
-        raise DispenseError(f"Hero WebSocket error: {err}") from err
+            raise DispenseOutcomeUnknown("Hero WebSocket failed after dispense started") from None
+        raise DispenseError("Hero WebSocket connection failed") from None
 
 
 def check_eligibility(

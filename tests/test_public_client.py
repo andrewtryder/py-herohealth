@@ -1,5 +1,7 @@
 """Public API and HTTP behavior without contacting Hero services."""
 
+import json
+
 import httpx
 import pytest
 
@@ -48,7 +50,7 @@ def test_endpoint_paths_auth_headers_and_payloads(tmp_path):
         assert requests[1].url.path == "/frontend/home-screen-doses/"
         assert "authorization" not in requests[2].headers
         assert requests[3].method == "POST"
-        assert requests[3].read() == b'{"name":"example"}'
+        assert json.loads(requests[3].read()) == {"name": "example"}
 
 
 @pytest.mark.parametrize("method", ["get_json", "post_json", "put_json", "patch_json"])
