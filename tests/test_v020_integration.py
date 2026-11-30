@@ -206,13 +206,13 @@ def test_injected_client_redirects_remain_disabled(tmp_path):
     cloud.close()
 
 
-def test_ci_workflow_includes_platform_smoke_job():
+def test_ci_workflow_has_no_platform_smoke_job():
     text = (
         __import__("pathlib").Path(__file__).parents[1] / ".github/workflows/ci.yml"
     ).read_text()
-    assert "platform-smoke" in text
-    assert "macos-latest" in text
-    assert "windows-latest" in text
+    assert "platform-smoke" not in text
+    assert "macos-latest" not in text
+    assert "windows-latest" not in text
 
 
 def test_refresh_rejects_foreign_oauth_context(tmp_path):
