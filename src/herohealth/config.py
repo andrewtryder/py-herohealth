@@ -13,6 +13,8 @@ from ._security import https_origin
 from .exceptions import ConfigurationError
 
 DEFAULT_TOKEN_PATH = Path.home() / ".cache" / "herohealth" / "tokens.json"
+DEFAULT_OAUTH_ENDPOINT = "https://id.herohealth.com"
+DEFAULT_OAUTH_CLIENT_ID = "sGNw0O6padHYWwSWIon21jt1QqEYAkmZLYUps60L"
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,12 +83,10 @@ class HeroClientConfig:
             rtm_url or environment.get("HERO_RTM_URL") or "https://rtm.herohealth.com/"
         ).rstrip("/") + "/"
         resolved_oauth = (
-            oauth_endpoint or environment.get("HERO_OAUTH_ENDPOINT") or "https://id.herohealth.com/"
+            oauth_endpoint or environment.get("HERO_OAUTH_ENDPOINT") or f"{DEFAULT_OAUTH_ENDPOINT}/"
         ).rstrip("/")
         resolved_client = (
-            oauth_client_id
-            or environment.get("HERO_OAUTH_CLIENT_ID")
-            or "sGNw0O6padHYWwSWIon21jt1QqEYAkmZLYUps60L"
+            oauth_client_id or environment.get("HERO_OAUTH_CLIENT_ID") or DEFAULT_OAUTH_CLIENT_ID
         )
         resolved_token = token_path or DEFAULT_TOKEN_PATH
         resolved_account = account_id or environment.get("HERO_ACCOUNT_ID", "").strip() or None

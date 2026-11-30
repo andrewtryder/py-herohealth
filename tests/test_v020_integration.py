@@ -206,8 +206,41 @@ def test_injected_client_redirects_remain_disabled(tmp_path):
     cloud.close()
 
 
-def test_ci_workflow_has_no_platform_smoke_job():
+def test_ci_workflow_includes_platform_smoke_job():
     text = (
         __import__("pathlib").Path(__file__).parents[1] / ".github/workflows/ci.yml"
     ).read_text()
-    assert "platform-smoke" not in text
+    assert "platform-smoke" in text
+    assert "macos-latest" in text
+    assert "windows-latest" in text
+
+
+def test_refresh_rejects_foreign_oauth_context(tmp_path):
+    from herohealth.auth import TokenSet
+    from herohealth.config import DEFAULT_OAUTH_ENDPOINT
+
+    path = tmp_path / "tokens.json"
+    foreign = TokenSet(
+        access_token="foreign-access",
+        refresh_token="foreign-refresh",
+        expires_at=9_999_999_999,
+        oauth_endpoint=DEFAULT_OAUTH_ENDPOINT,
+        oauth_client_id="other-client-id",
+    )
+    foreign.save(path)
+    client = HeroClient(token_path=path, oauth_client_id="expected-client")
+    with pytest.raises(AuthError, match="different OAuth configuration"):
+        client._refresh_tokens_locked("foreign-refresh")
+
+
+def test_legacy_cache_works_with_default_oauth_settings(tmp_path):
+    from herohealth.auth import TokenSet
+
+    path = tmp_path / "tokens.json"
+    TokenSet(
+        access_token="legacy",
+        refresh_token="legacy-refresh",
+        expires_at=9_999_999_999,
+    ).save(path)
+    client = HeroClient(token_path=path, account_id="acct")
+    assert client._refresh_tokens_locked("legacy-refresh").access_token == "legacy"

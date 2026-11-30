@@ -125,6 +125,20 @@ def test_tokens_are_replaced_with_private_permissions(tmp_path):
         assert "new-token" in path.read_text(encoding="utf-8")
 
 
+def test_empty_account_discovery_blocks_requests(tmp_path, monkeypatch):
+    from herohealth import AuthError
+
+    monkeypatch.setenv("HERO_ACCESS_TOKEN", "env-token")
+    monkeypatch.delenv("HERO_ACCOUNT_ID", raising=False)
+    with HeroClient(token_path=tmp_path / "tokens.json", account_id="acct") as client:
+        monkeypatch.setattr(client.caregivers, "patient_list", lambda: {"results": []})
+        client.account_id = None
+        client._maybe_discover_account()
+        assert client._account_discovery_unresolved
+        with pytest.raises(AuthError, match="unresolved"):
+            client.ensure_auth()
+
+
 def test_multiple_accounts_require_explicit_selection(tmp_path, monkeypatch):
     from herohealth import AuthError
 

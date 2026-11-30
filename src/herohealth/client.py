@@ -24,7 +24,7 @@ from .auth import (
     raise_if_rate_limited,
     tokens_from_env,
 )
-from .config import HeroClientConfig
+from .config import DEFAULT_OAUTH_CLIENT_ID, DEFAULT_OAUTH_ENDPOINT, HeroClientConfig
 
 HERO_CLIENT = "HeroApp;android-33;3.8.6"
 OKHTTP_USER_AGENT = "okhttp/4.9.2"
@@ -231,9 +231,53 @@ class HeroClient:
 
     # --- auth ---------------------------------------------------------------
 
+    def _expected_credential_context(self) -> tuple[str, str]:
+        return (
+            self.oauth_endpoint.rstrip("/"),
+            self.oauth_client_id,
+        )
+
+    def _assert_cache_context(self, cached: TokenSet) -> None:
+        expected_endpoint, expected_client = self._expected_credential_context()
+        cached_endpoint = (
+            cached.oauth_endpoint.rstrip("/") if isinstance(cached.oauth_endpoint, str) else None
+        )
+        cached_client = cached.oauth_client_id
+        if cached_endpoint is None and cached_client is None:
+            if (
+                expected_endpoint != DEFAULT_OAUTH_ENDPOINT
+                or expected_client != DEFAULT_OAUTH_CLIENT_ID
+            ):
+                raise AuthError(
+                    "cached credentials lack OAuth context metadata for non-default settings"
+                )
+            return
+        if cached_endpoint != expected_endpoint or cached_client != expected_client:
+            raise AuthError("cached credentials belong to a different OAuth configuration")
+
+    def _stamp_token_context(self) -> None:
+        if self.tokens is None:
+            return
+        endpoint, client_id = self._expected_credential_context()
+        self.tokens.oauth_endpoint = endpoint
+        self.tokens.oauth_client_id = client_id
+
     def _save_tokens(self) -> None:
-        if self._persist_tokens and self.tokens is not None:
-            self.tokens.save(self.token_path)
+        if not self._persist_tokens or self.tokens is None:
+            return
+        self._stamp_token_context()
+        if self.token_path.exists():
+            cached = TokenSet.load(self.token_path)
+            self._assert_cache_context(cached)
+            if (
+                self.tokens.expires_at is not None
+                and cached.expires_at is not None
+                and cached.expires_at > self.tokens.expires_at
+                and not cached.expired
+            ):
+                self.tokens = cached
+                return
+        self.tokens.save(self.token_path)
 
     @contextmanager
     def _auth_refresh_lock(self) -> Iterator[None]:
@@ -249,13 +293,27 @@ class HeroClient:
         with self._auth_refresh_lock():
             if self.token_path.exists():
                 cached = TokenSet.load(self.token_path)
+                self._assert_cache_context(cached)
                 if cached.access_token and not cached.expired:
                     self.tokens = cached
                     return cached
                 if cached.refresh_token:
                     refresh_token = cached.refresh_token
             self.tokens = self.oauth.refresh(refresh_token)
-            self._save_tokens()
+            self._stamp_token_context()
+            if self.token_path.exists():
+                existing = TokenSet.load(self.token_path)
+                self._assert_cache_context(existing)
+                if (
+                    self.tokens.expires_at is not None
+                    and existing.expires_at is not None
+                    and existing.expires_at > self.tokens.expires_at
+                    and not existing.expired
+                ):
+                    self.tokens = existing
+                    return self.tokens
+            if self._persist_tokens and self.tokens is not None:
+                self.tokens.save(self.token_path)
             return self.tokens
 
     def login(self, *, interactive: bool = False) -> TokenSet:
@@ -284,6 +342,7 @@ class HeroClient:
             return self.tokens
         if self.token_path.exists():
             cached = TokenSet.load(self.token_path)
+            self._assert_cache_context(cached)
             if cached.refresh_token and (not cached.access_token or cached.expired):
                 self.tokens = self._refresh_tokens_locked(cached.refresh_token)
                 self._maybe_discover_account()
@@ -353,6 +412,8 @@ class HeroClient:
                 raise AuthError(
                     "Multiple Hero accounts available; set HERO_ACCOUNT_ID to select one"
                 )
+        elif len(ids) == 0 and not os.getenv("HERO_ACCOUNT_ID", "").strip():
+            self._account_discovery_unresolved = True
         else:
             self._account_discovery_unresolved = False
 

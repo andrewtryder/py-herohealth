@@ -16,7 +16,7 @@ import math
 import os
 import secrets
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -156,6 +156,8 @@ class TokenSet:
     token_type: str = "Bearer"
     expires_at: float | None = None
     scope: str | None = None
+    oauth_endpoint: str | None = field(default=None, repr=False)
+    oauth_client_id: str | None = field(default=None, repr=False)
     raw: dict[str, Any] | None = field(default=None, repr=False)
 
     @property
@@ -185,7 +187,8 @@ class TokenSet:
                 raise ValueError
             if "access_token" not in data and data.get("refresh_token"):
                 data["access_token"] = ""
-            token = cls(**data)
+            allowed = {f.name for f in fields(cls)}
+            token = cls(**{key: data[key] for key in data if key in allowed})
             token._validate(allow_refresh_only=True)
             return token
         except json.JSONDecodeError:
