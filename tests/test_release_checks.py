@@ -108,4 +108,6 @@ def test_release_please_workflow_dispatches_publishing():
     assert "release-please-action@" in workflow
     assert "dispatch-publish:" in workflow
     assert "gh workflow run release.yml" in workflow
+    assert "dispatch_release_pr_ci.py" in workflow
+    assert "headSha" not in workflow
     assert "id-token: write" not in workflow

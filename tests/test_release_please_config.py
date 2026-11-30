@@ -33,3 +33,5 @@ def test_release_please_bootstrap_and_python_strategy():
     package = config["packages"]["."]
     assert package["release-type"] == "python"
     assert package["include-v-in-tag"] is True
+    assert config["include-component-in-tag"] is False
+    assert package["include-component-in-tag"] is False
