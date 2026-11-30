@@ -9,7 +9,13 @@ import time
 import httpx
 import pytest
 
-from herohealth import AuthError, ConfigurationError, HeroClient, HeroClientConfig, ResponseValidationError
+from herohealth import (
+    AuthError,
+    ConfigurationError,
+    HeroClient,
+    HeroClientConfig,
+    ResponseValidationError,
+)
 from herohealth.types import as_home_doses, as_user_status
 
 
@@ -201,5 +207,7 @@ def test_injected_client_redirects_remain_disabled(tmp_path):
 
 
 def test_ci_workflow_has_no_platform_smoke_job():
-    text = (__import__("pathlib").Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text()
+    text = (
+        __import__("pathlib").Path(__file__).parents[1] / ".github/workflows/ci.yml"
+    ).read_text()
     assert "platform-smoke" not in text

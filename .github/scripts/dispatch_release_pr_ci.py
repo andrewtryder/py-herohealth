@@ -54,8 +54,7 @@ def _pr_fields(repository: str, number: int) -> dict[str, Any]:
         owner = (head_repo.get("nameWithOwner") or "").strip()
         if owner and owner.lower() != repository.lower():
             raise SystemExit(
-                f"Pull request #{number} head repository {owner!r} "
-                f"does not match {repository!r}."
+                f"Pull request #{number} head repository {owner!r} does not match {repository!r}."
             )
     return payload
 
@@ -100,8 +99,7 @@ def main() -> None:
     )
     if dispatch.returncode != 0:
         raise SystemExit(
-            "CI workflow dispatch failed: "
-            f"{dispatch.stderr.strip() or dispatch.stdout.strip()}"
+            f"CI workflow dispatch failed: {dispatch.stderr.strip() or dispatch.stdout.strip()}"
         )
 
 
