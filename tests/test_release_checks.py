@@ -2,6 +2,7 @@
 
 from email.message import EmailMessage
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,14 @@ SPEC = importlib.util.spec_from_file_location("verify_distribution", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 release_checks = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release_checks)
+
+VERSION_SOURCE = Path(__file__).resolve().parents[1] / "src/herohealth/__init__.py"
+
+
+def package_version() -> str:
+    match = re.search(r'^__version__ = "([^"]+)"$', VERSION_SOURCE.read_text(), re.M)
+    assert match is not None
+    return match.group(1)
 
 
 def metadata(
@@ -23,7 +32,7 @@ def metadata(
 ):
     message = EmailMessage()
     message["Name"] = "herohealth"
-    message["Version"] = "0.1.0"
+    message["Version"] = package_version()
     message["License-Expression"] = license_expression
     message["License-File"] = license_file
     message["Requires-Python"] = ">=3.12,<3.15"
@@ -36,9 +45,10 @@ def metadata(
 
 
 def test_release_metadata_accepts_matching_tag(monkeypatch):
+    version = package_version()
     monkeypatch.setenv("GITHUB_REF_TYPE", "tag")
-    monkeypatch.setenv("GITHUB_REF_NAME", "v0.1.0")
-    assert release_checks.check_metadata(metadata()) == "0.1.0"
+    monkeypatch.setenv("GITHUB_REF_NAME", f"v{version}")
+    assert release_checks.check_metadata(metadata()) == version
 
 
 @pytest.mark.parametrize(
@@ -58,8 +68,9 @@ def test_release_metadata_rejects_unsafe_requirements_and_relative_links(change,
 
 
 def test_release_metadata_rejects_mismatched_tag(monkeypatch):
+    version = package_version()
     monkeypatch.setenv("GITHUB_REF_TYPE", "tag")
-    monkeypatch.setenv("GITHUB_REF_NAME", "v0.1.1")
+    monkeypatch.setenv("GITHUB_REF_NAME", "v9.9.9")
     with pytest.raises(AssertionError, match="Tag/version mismatch"):
         release_checks.check_metadata(metadata())
 
