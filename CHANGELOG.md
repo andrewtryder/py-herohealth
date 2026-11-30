@@ -4,6 +4,13 @@ All notable changes are documented here following [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-30
+
+### Changed
+
+- Raise minimum supported versions for `filelock`, `python-dotenv`, `httpx`, and `websockets`, and align CI minimum-dependency installs with those floors.
+- Update Hatchling, pytest, and pytest-cov development dependencies.
+
 ## [0.1.1] - 2026-11-30
 
 A maintenance release focused on usability, documentation, package presentation, and development infrastructure. Existing Python SDK interfaces and safety safeguards are unchanged.

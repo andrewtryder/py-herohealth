@@ -42,10 +42,10 @@ def check_metadata(raw: str) -> str:
     assert SpecifierSet(metadata["Requires-Python"]) == SpecifierSet(">=3.12,<3.15")
     requirements = [Requirement(item) for item in metadata.get_all("Requires-Dist", [])]
     expected = {
-        "filelock": ">=4.2.1,<5",
-        "python-dotenv": ">=1.2.2,<2",
-        "httpx": ">=0.27,<1",
-        "websockets": ">=14,<16",
+        "filelock": ">=4.3.1,<5",
+        "python-dotenv": ">=1.2.4,<2",
+        "httpx": ">=0.29.0,<1",
+        "websockets": ">=17.4,<18",
     }
     runtime = [item for item in requirements if not item.marker or "extra" not in str(item.marker)]
     assert len(runtime) == len(expected), "Unexpected runtime dependencies"

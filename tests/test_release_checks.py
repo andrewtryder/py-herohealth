@@ -24,8 +24,8 @@ def package_version() -> str:
 
 def metadata(
     *,
-    filelock="filelock>=4.2.1,<5",
-    dotenv="python-dotenv>=1.2.2,<2",
+    filelock="filelock>=4.3.1,<5",
+    dotenv="python-dotenv>=1.2.4,<2",
     license_expression="MIT",
     license_file="LICENSE",
     body="See [research](https://github.com/example/research).",
@@ -38,8 +38,8 @@ def metadata(
     message["Requires-Python"] = ">=3.12,<3.15"
     message["Requires-Dist"] = filelock
     message["Requires-Dist"] = dotenv
-    message["Requires-Dist"] = "httpx>=0.27,<1"
-    message["Requires-Dist"] = "websockets>=14,<16"
+    message["Requires-Dist"] = "httpx>=0.29.0,<1"
+    message["Requires-Dist"] = "websockets>=17.4,<18"
     message.set_payload(body)
     return message.as_string()
 
