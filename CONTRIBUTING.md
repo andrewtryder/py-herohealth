@@ -2,7 +2,7 @@
 
 Install Python 3.12, 3.13, or 3.14, then run `python -m pip install -e '.[dev]'` and `pre-commit install && pre-commit install --hook-type commit-msg`. Run `make lint` and `make test` before submitting changes. Use Conventional Commits, for example `fix: handle expired tokens`.
 
-The package currently supports Python 3.12–3.14. CI runs the full minimum and latest dependency matrix on Ubuntu. Platform-specific behavior is not a guarantee of device compatibility. Ruff and mypy versions are pinned in the development extra and mirrored in pre-commit; update both together.
+The package currently supports Python 3.12–3.14. CI runs the full minimum and latest dependency matrix on Ubuntu plus targeted macOS and Windows smoke jobs. Platform-specific behavior is not a guarantee of device compatibility. Ruff and mypy versions are pinned in the development extra and mirrored in pre-commit; update both together.
 
 The project is pre-1.0 and may change behavior between minor releases. Patch releases are intended for compatible fixes; API or protocol changes and their migration implications are documented in the changelog. Research-only wrappers and undocumented service responses may change without notice.
 
@@ -16,8 +16,8 @@ Do not hand-edit `__version__` in [`src/herohealth/__init__.py`](src/herohealth/
 
 1. Merge feature and fix pull requests into `main` using Conventional Commits.
 2. Wait for the **Release Please** workflow to open or update the release pull request.
-3. Confirm required CI checks pass on that pull request head (the workflow dispatches **CI** when `GITHUB_TOKEN` would not trigger checks automatically).
-4. Review the release pull request changelog and version, then merge it.
+3. Confirm required CI checks pass on that pull request head (the workflow dispatches **CI** when `GITHUB_TOKEN` would not trigger checks automatically). Wait until the release pull request is up to date with `main` and **Release pull request gate** is green.
+4. Review the release pull request changelog and version, then merge it without bypassing required checks or using administrative merge.
 5. Release Please creates the `v*` tag and GitHub Release, then dispatches **Publish** (`release.yml`) on that tag.
 6. **Publish** rebuilds and validates artifacts, confirms the version is not already on PyPI, and stops at the protected `pypi` environment.
 7. A maintainer approves the `pypi` deployment in the GitHub Actions UI after reviewing the validation summary and SHA-256 manifest. Never approve publication through the API or disable environment protection.

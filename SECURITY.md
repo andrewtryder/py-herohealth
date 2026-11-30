@@ -5,8 +5,8 @@ Do not include credentials, account identifiers, personal health data, or raw
 captures in a report; describe the issue with synthetic examples instead. Do
 not open a public issue with vulnerability details.
 
-The latest release in the 0.1.x series is supported. There are no other
-supported versions.
+The latest release in the 0.2.x series is supported. Older published releases may
+receive critical fixes at maintainer discretion; 0.1.x is no longer actively supported.
 
 Protect passwords, access and refresh tokens, cached token files, account data,
 and logs containing personal health information. Use a private cache directory;

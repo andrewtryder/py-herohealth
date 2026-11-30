@@ -10,7 +10,7 @@ Endpoint overrides (`HERO_API_URL`, `HERO_RTM_URL`, and `HERO_OAUTH_ENDPOINT`) m
 
 On Linux and macOS the default token cache is written with private POSIX mode bits (`0o600`). On Windows, inheritance follows directory ACLs; configure an appropriately restricted cache directory.
 
-Supported CPython versions are 3.12–3.14. CI runs the full dependency and test matrix on Ubuntu only.
+Supported CPython versions are 3.12–3.14. CI runs the full dependency and test matrix on Ubuntu and targeted configuration, auth, and CLI regressions on macOS and Windows.
 
 Read-only examples include `hero.user.status()`, `hero.home.doses()`, `hero.device.last_d2d_config()`, and `hero.meds.config_current()`. Service JSON is returned as received and has no guaranteed schema. Other wrappers are experimental; their names do not prove protocol behavior. See the separate [research notes](https://github.com/andrewtryder/py-herohealth/tree/main/docs/research) for evidence and uncertainty.
 

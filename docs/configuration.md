@@ -12,6 +12,10 @@ Use `HeroClient(..., load_dotenv=False)` to skip reading `.env`.
 files may still be read during `login()` and coordinated refresh, so disable the cache path
 or clear it when you must avoid loading stored credentials.
 
+Cached token files record the OAuth issuer and client id when saved. Clients with
+different OAuth settings cannot adopt another context's tokens from the same path.
+Legacy caches without that metadata remain readable only with default Hero OAuth settings.
+
 Caller-supplied `http=` and `auth_http=` clients are trusted application components.
 `HeroClient` does not retry failed requests automatically and does not close injected
 transports; restrict redirects, origins, and headers on those clients yourself.
