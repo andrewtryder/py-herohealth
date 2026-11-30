@@ -14,10 +14,11 @@ from typing import Any
 from websockets.sync.client import connect as ws_connect
 
 from ._storage import write_private_text
+from .exceptions import HeroError
 from .eligibility import DispenseEligibility, evaluate_dispense_eligibility
 
 
-class DispenseError(RuntimeError):
+class DispenseError(HeroError):
     pass
 
 

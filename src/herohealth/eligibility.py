@@ -55,7 +55,7 @@ def evaluate_dispense_eligibility(
                 continue
             try:
                 scheduled = parse_hero_datetime(value, device_tz)
-            except TypeError, ValueError, AttributeError:
+            except (TypeError, ValueError, AttributeError):
                 continue
             if scheduled.tzinfo is None:
                 scheduled = scheduled.replace(tzinfo=now.tzinfo)

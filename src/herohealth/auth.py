@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 import httpx
 
 from ._storage import write_private_text
+from .exceptions import HeroError
 
 DEFAULT_ISSUER = "https://id.herohealth.com"
 DEFAULT_REDIRECT_URI = "heroapp://auth"
@@ -34,8 +35,8 @@ ANDROID_USER_AGENT = "Dalvik/2.1.0 (Linux; U; Android 15; sdk_gphone64_arm64 Bui
 META_PATH = "/.well-known/oauth-authorization-server"
 
 
-class AuthError(RuntimeError):
-    pass
+class AuthError(HeroError):
+    """Authentication or authorization failed."""
 
 
 class RateLimitError(AuthError):
@@ -60,7 +61,7 @@ def parse_retry_after(value: str | None) -> int | None:
         if retry_at.tzinfo is None:
             return None
         return max(0, math.ceil(retry_at.timestamp() - time.time()))
-    except TypeError, ValueError, OverflowError, OSError:
+    except (TypeError, ValueError, OverflowError, OSError):
         return None
 
 
@@ -151,6 +152,8 @@ def validate_login_destination(location: str, expected_base_url: str) -> str:
 
 @dataclass
 class TokenSet:
+    """OAuth tokens and their expiration; treat saved token files as secrets."""
+
     access_token: str = field(repr=False)
     refresh_token: str | None = field(default=None, repr=False)
     token_type: str = "Bearer"
@@ -160,20 +163,24 @@ class TokenSet:
 
     @property
     def expired(self) -> bool:
+        """Return whether the access token is expired or near expiration."""
         if self.expires_at is None:
             return False
         return time.time() >= (self.expires_at - 60)
 
     def save(self, path: Path) -> None:
+        """Save tokens to a private file at path."""
         write_private_text(path, json.dumps(asdict(self), indent=2))
 
     @classmethod
     def load(cls, path: Path) -> "TokenSet":
+        """Load tokens from a saved token file."""
         data = json.loads(path.read_text())
         return cls(**data)
 
     @classmethod
     def from_token_response(cls, data: dict[str, Any]) -> "TokenSet":
+        """Build tokens from an OAuth token response."""
         expires_at = None
         if "expires_in" in data:
             expires_at = time.time() + float(data["expires_in"])

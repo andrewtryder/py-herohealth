@@ -8,3 +8,8 @@ All notable changes are documented here following [Keep a Changelog](https://kee
 
 - Unofficial Hero cloud client, OAuth authentication and guarded dispense flow.
 - Reverse-engineering research and endpoint inventory.
+- Public `HeroError` base class, API documentation, and coverage reporting.
+
+### Changed
+
+- Support Python 3.12 through 3.14.

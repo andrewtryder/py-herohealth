@@ -1,7 +1,7 @@
 .PHONY: test lint format build
 
 test:
-	pytest -q
+	pytest -q --cov=herohealth --cov-report=term-missing
 lint:
 	ruff check src tests
 	ruff format --check src tests

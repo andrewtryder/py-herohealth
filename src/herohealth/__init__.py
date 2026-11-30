@@ -3,10 +3,12 @@
 from .auth import AuthError, RateLimitError, TokenSet
 from .client import HeroClient
 from .dispense import DispenseError, DispenseOutcomeUnknown
+from .exceptions import HeroError
 from .util import summarize
 
 __all__ = [
     "HeroClient",
+    "HeroError",
     "AuthError",
     "RateLimitError",
     "TokenSet",

@@ -149,3 +149,93 @@ def test_real_websocket_preflight():
         finally:
             server.shutdown()
             thread.join(timeout=5)
+
+
+@pytest.mark.parametrize(
+    ("messages", "error"),
+    [
+        (
+            [{"type": "response_authorization", "payload": {"status": "failed"}}],
+            "authorization failed",
+        ),
+        (
+            [{"type": "dispense_frontend_preflight_status", "payload": {"status": True}}],
+            "Unexpected preflight",
+        ),
+        ([{"type": "dispense_frontend_started", "payload": {}}], "Unexpected dispense started"),
+        (
+            [{"type": "dispense_frontend_completed", "payload": {}}],
+            "Unexpected dispense completion",
+        ),
+        ([{"type": "response_authorization", "payload": []}], "malformed"),
+        (
+            [
+                {"type": "response_authorization", "payload": {"status": "success"}},
+                {
+                    "type": "dispense_frontend_preflight_status",
+                    "payload": {"status": True, "account_id": "wrong"},
+                },
+            ],
+            "account ID mismatch",
+        ),
+        (
+            [
+                {"type": "response_authorization", "payload": {"status": "success"}},
+                {
+                    "type": "dispense_frontend_preflight_status",
+                    "payload": {"status": True, "scheduled_datetime": "wrong"},
+                },
+            ],
+            "datetime mismatch",
+        ),
+    ],
+)
+def test_invalid_messages_before_start_are_rejected(messages, error):
+    fake = FakeWS(messages)
+    with patch("herohealth.dispense.ws_connect", return_value=fake):
+        with pytest.raises(DispenseError, match=error):
+            dispense_scheduled_dose(
+                ws_url="wss://example",
+                headers={},
+                access_token="token",
+                account_id="acc",
+                scheduled_datetime="date",
+                dry_run=False,
+            )
+    assert not any(m["type"] == "dispense_frontend_start" for m in fake.sent)
+
+
+def test_timeout_after_start_is_unknown():
+    from herohealth import DispenseOutcomeUnknown
+
+    fake = FakeWS(_flow(dry_run=False, complete=False))
+    with patch("herohealth.dispense.ws_connect", return_value=fake):
+        with pytest.raises(DispenseOutcomeUnknown, match="timed out after start"):
+            dispense_scheduled_dose(
+                ws_url="wss://example",
+                headers={},
+                access_token="token",
+                account_id="acc",
+                scheduled_datetime="2026-10-14 12:00:00",
+                dry_run=False,
+            )
+
+
+def test_ping_and_message_are_handled():
+    fake = FakeWS(
+        [
+            {"type": "request_ping"},
+            {"type": "dispense_frontend_message", "payload": {"message": "ready"}},
+            *_flow(dry_run=True),
+        ]
+    )
+    with patch("herohealth.dispense.ws_connect", return_value=fake):
+        result = dispense_scheduled_dose(
+            ws_url="wss://example",
+            headers={},
+            access_token="token",
+            account_id="acc",
+            scheduled_datetime="2026-10-14 12:00:00",
+        )
+    assert result["messages"] == ["ready"]
+    assert fake.sent[1]["type"] == "response_ping"

@@ -1,6 +1,6 @@
 # Contributing
 
-Install Python 3.14, then run `python -m pip install -e '.[dev]'` and `pre-commit install && pre-commit install --hook-type commit-msg`. Run `make lint` and `make test` before submitting changes. Use Conventional Commits, for example `fix: handle expired tokens`.
+Install Python 3.12, 3.13, or 3.14, then run `python -m pip install -e '.[dev]'` and `pre-commit install && pre-commit install --hook-type commit-msg`. Run `make lint` and `make test` before submitting changes. Use Conventional Commits, for example `fix: handle expired tokens`.
 
 Research contributions belong in `docs/research/`; describe evidence, uncertainties, and app version. Remove credentials, account identifiers, personal health data, and raw captures before sharing. Do not commit APKs or decompiled sources. Do not run tests against a live device or account.
 

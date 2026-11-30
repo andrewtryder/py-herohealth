@@ -105,6 +105,7 @@ class HeroClient:
 
     @property
     def ws_url(self) -> str:
+        """Return the WebSocket endpoint derived from the API URL."""
         return self.api_url.replace("https://", "wss://").rstrip("/") + "/ws/frontend/"
 
     def dispense(
@@ -200,6 +201,11 @@ class HeroClient:
     # --- auth ---------------------------------------------------------------
 
     def login(self, *, interactive: bool = False) -> TokenSet:
+        """Authenticate using environment tokens, the cache, or credentials.
+
+        Raises AuthError if credentials are missing or rejected and
+        RateLimitError on HTTP 429. Cached tokens are sensitive.
+        """
         del interactive  # password flow replaces browser PKCE
         env_tokens = tokens_from_env()
         if env_tokens and env_tokens.access_token and not env_tokens.expired:
@@ -244,7 +250,7 @@ class HeroClient:
             accounts = self.caregivers.patient_list()
         except RateLimitError:
             raise
-        except httpx.HTTPError, ValueError:
+        except (httpx.HTTPError, ValueError):
             return
         ids: list[str] = []
         if isinstance(accounts, list):
@@ -264,6 +270,7 @@ class HeroClient:
                 self.account_id = requested
 
     def ensure_auth(self) -> TokenSet:
+        """Return valid tokens, logging in or refreshing as needed."""
         if self.tokens is None:
             return self.login()
         if self.tokens.expired and self.tokens.refresh_token:
@@ -276,6 +283,7 @@ class HeroClient:
         return self.tokens
 
     def close(self) -> None:
+        """Close the HTTP clients and release their connections."""
         self._http.close()
         self._auth_http.close()
 
@@ -309,6 +317,11 @@ class HeroClient:
         headers: dict[str, str] | None = None,
         trailing_slash: bool = True,
     ) -> httpx.Response:
+        """Send a request and return its raw response without status checking.
+
+        Authenticated requests require a relative path; account and bearer
+        headers are supplied automatically.
+        """
         base = (base or self.api_url).rstrip("/") + "/"
         if trailing_slash and not path.startswith("http"):
             path = _with_trailing_slash(path)
@@ -321,6 +334,7 @@ class HeroClient:
         return self._http.request(method, url, params=params, json=json, data=data, headers=hdrs)
 
     def get_json(self, path: str, **kwargs: Any) -> Any:
+        """Send GET; raise RateLimitError on 429 or httpx.HTTPStatusError on errors."""
         r = self.request("GET", path, **kwargs)
         self._raise(r)
         if not r.content:
@@ -328,6 +342,7 @@ class HeroClient:
         return r.json()
 
     def post_json(self, path: str, body: Any = None, **kwargs: Any) -> Any:
+        """Send POST; raise RateLimitError on 429 or httpx.HTTPStatusError on errors."""
         r = self.request("POST", path, json=body if body is not None else {}, **kwargs)
         self._raise(r)
         if not r.content:
@@ -338,6 +353,7 @@ class HeroClient:
         return r.text
 
     def put_json(self, path: str, body: Any = None, **kwargs: Any) -> Any:
+        """Send PUT; raise RateLimitError on 429 or httpx.HTTPStatusError on errors."""
         r = self.request("PUT", path, json=body if body is not None else {}, **kwargs)
         self._raise(r)
         if not r.content:
@@ -345,6 +361,7 @@ class HeroClient:
         return r.json() if "application/json" in r.headers.get("content-type", "") else r.text
 
     def patch_json(self, path: str, body: Any = None, **kwargs: Any) -> Any:
+        """Send PATCH; raise RateLimitError on 429 or httpx.HTTPStatusError on errors."""
         r = self.request("PATCH", path, json=body if body is not None else {}, **kwargs)
         self._raise(r)
         if not r.content:

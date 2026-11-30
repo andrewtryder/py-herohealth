@@ -85,3 +85,86 @@ def test_probe_stops_after_rate_limit(monkeypatch, capsys):
     assert cli.main(["probe"]) == 3
     assert urls == ["https://cloud.example/"]
     assert "rate limited" in capsys.readouterr().err
+
+
+def test_basic_commands_and_raw_dispatch(monkeypatch, capsys):
+    from types import SimpleNamespace
+    from herohealth import TokenSet
+
+    calls = []
+
+    class FakeClient:
+        account_id = "account"
+        rtm_url = "https://rtm.example/"
+        tokens = TokenSet("access", "refresh")
+        oauth = SimpleNamespace(discover=lambda: {"issuer": "example"})
+        user = SimpleNamespace(status=lambda: {"status": "ready"})
+        home = SimpleNamespace(doses=lambda: {"doses": []})
+        device = SimpleNamespace(last_d2d_config=lambda: {"config": True})
+        insights = SimpleNamespace(stats=lambda **kwargs: kwargs)
+        raw = SimpleNamespace(call=lambda *args, **kwargs: calls.append((args, kwargs)) or "ok")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def login(self):
+            pass
+
+        def get_json(self, path, **kwargs):
+            calls.append((path, kwargs))
+            return "ok"
+
+    monkeypatch.setattr(cli, "HeroClient", FakeClient)
+    for command in [
+        ["discover-oauth"],
+        ["login"],
+        ["whoami"],
+        ["home"],
+        ["device-config"],
+        ["call", "insights.stats", "--summary"],
+        ["call", "insights.stats", "--date", "2026-01-01"],
+        ["raw", "/test", "--get", "--rtm"],
+        ["raw", "/test", "--body", '{"a":1}'],
+    ]:
+        assert cli.main(command) == 0
+    assert calls[0] == ("/test", {"base": "https://rtm.example/"})
+    assert calls[1] == (("POST", "/test", {"a": 1}), {"use_rtm": False})
+    assert "issuer" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("error", "exit_code"),
+    [
+        ("auth", 1),
+        ("rate", 3),
+        ("dispense", 1),
+        ("unknown", 3),
+    ],
+)
+def test_cli_reports_errors(monkeypatch, capsys, error, exit_code):
+    from herohealth import AuthError, DispenseError, DispenseOutcomeUnknown, RateLimitError
+
+    class FakeClient:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def login(self):
+            if error == "auth":
+                raise AuthError("no credentials")
+            if error == "rate":
+                raise RateLimitError("wait")
+
+        def dispense(self, *args, **kwargs):
+            if error == "unknown":
+                raise DispenseOutcomeUnknown("unknown")
+            raise DispenseError("failed")
+
+    monkeypatch.setattr(cli, "HeroClient", FakeClient)
+    assert cli.main(["dispense"]) == exit_code
+    assert capsys.readouterr().err
