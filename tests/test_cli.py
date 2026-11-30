@@ -2,7 +2,22 @@
 
 import pytest
 
-from herohealth import cli
+from herohealth import __version__, cli
+
+
+def test_cli_version_does_not_construct_client(monkeypatch, capsys):
+    calls = []
+
+    def unexpected(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise AssertionError("HeroClient must not be constructed for --version")
+
+    monkeypatch.setattr(cli, "HeroClient", unexpected)
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["--version"])
+    assert exc.value.code == 0
+    assert f"herohealth {__version__}" in capsys.readouterr().out
+    assert calls == []
 
 
 @pytest.mark.parametrize(

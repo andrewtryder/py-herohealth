@@ -7,6 +7,8 @@ import json
 import sys
 from datetime import date
 
+from herohealth import __version__
+
 from .auth import AuthError, RateLimitError, raise_if_rate_limited
 from .client import HeroClient
 from .dispense import DispenseError, DispenseOutcomeUnknown
@@ -26,6 +28,7 @@ def _resolve_method(client: HeroClient, dotted: str):
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="herohealth", description="HeroConnect research client")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("discover-oauth", help="Print OAuth server metadata")
