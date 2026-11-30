@@ -68,7 +68,6 @@ def test_release_metadata_rejects_unsafe_requirements_and_relative_links(change,
 
 
 def test_release_metadata_rejects_mismatched_tag(monkeypatch):
-    version = package_version()
     monkeypatch.setenv("GITHUB_REF_TYPE", "tag")
     monkeypatch.setenv("GITHUB_REF_NAME", "v9.9.9")
     with pytest.raises(AssertionError, match="Tag/version mismatch"):
