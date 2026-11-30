@@ -1,0 +1,365 @@
+"""HTTP client for Hero cloud + RTM APIs (Android protocol headers)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import httpx
+from filelock import FileLock, Timeout as FileLockTimeout
+from dotenv import load_dotenv
+
+from . import api
+from .auth import (
+    AuthError,
+    OAuthClient,
+    RateLimitError,
+    TokenSet,
+    credentials_from_env,
+    raise_if_rate_limited,
+    tokens_from_env,
+)
+
+DEFAULT_TOKEN_PATH = Path.home() / ".cache" / "herohealth" / "tokens.json"
+
+HERO_CLIENT = "HeroApp;android-33;3.8.6"
+OKHTTP_USER_AGENT = "okhttp/4.9.2"
+
+
+def _with_trailing_slash(path: str) -> str:
+    if path.startswith("http") or "?" in path or path.endswith("/"):
+        return path
+    return path + "/"
+
+
+class HeroClient:
+    """Authenticated HeroConnect cloud client.
+
+    Auth options (first match wins on ``login()``):
+      1. ``HERO_ACCESS_TOKEN`` / ``HERO_REFRESH_TOKEN`` in env or ``.env``
+      2. Cached ``~/.cache/herohealth/tokens.json`` (refresh if expired)
+      3. Password+PKCE via ``HERO_USERNAME``/``HERO_EMAIL`` + ``HERO_PASSWORD``
+    """
+
+    def __init__(
+        self,
+        *,
+        api_url: str | None = None,
+        rtm_url: str | None = None,
+        oauth_endpoint: str | None = None,
+        oauth_client_id: str | None = None,
+        token_path: Path | None = None,
+        account_id: str | None = None,
+    ) -> None:
+        load_dotenv(Path.cwd() / ".env")
+        self.api_url = (
+            api_url or os.getenv("HERO_API_URL") or "https://cloud.herohealth.com/"
+        ).rstrip("/") + "/"
+        self.rtm_url = (
+            rtm_url or os.getenv("HERO_RTM_URL") or "https://rtm.herohealth.com/"
+        ).rstrip("/") + "/"
+        self.oauth_endpoint = (
+            oauth_endpoint or os.getenv("HERO_OAUTH_ENDPOINT") or "https://id.herohealth.com/"
+        ).rstrip("/")
+        self.oauth_client_id = (
+            oauth_client_id
+            or os.getenv("HERO_OAUTH_CLIENT_ID")
+            or "sGNw0O6padHYWwSWIon21jt1QqEYAkmZLYUps60L"
+        )
+        self.token_path = token_path or DEFAULT_TOKEN_PATH
+        self.account_id = account_id or os.getenv("HERO_ACCOUNT_ID", "").strip() or None
+        self.tokens: TokenSet | None = None
+        self._http = httpx.Client(
+            timeout=60.0,
+            follow_redirects=True,
+            headers={
+                "accept": "application/json, text/plain, */*",
+                "User-Agent": OKHTTP_USER_AGENT,
+                "x-hero-client": HERO_CLIENT,
+            },
+        )
+        # Separate cookie jar for IdP login HTML <-> form POST.
+        self._auth_http = httpx.Client(
+            timeout=60.0,
+            follow_redirects=True,
+            headers={
+                "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036)"
+            },
+        )
+        self.oauth = OAuthClient(
+            client_id=self.oauth_client_id,
+            issuer=self.oauth_endpoint,
+            http=self._auth_http,
+        )
+        self.user = api.UserAPI(self)
+        self.home = api.HomeAPI(self)
+        self.device = api.DeviceAPI(self)
+        self.meds = api.MedicationAPI(self)
+        self.schedule = api.ScheduleAPI(self)
+        self.caregivers = api.CaregiverAPI(self)
+        self.insights = api.InsightsAPI(self)
+        self.settings = api.SettingsAPI(self)
+        self.onboarding = api.OnboardingAPI(self)
+        self.raw = api.RawAPI(self)
+
+    @property
+    def ws_url(self) -> str:
+        return self.api_url.replace("https://", "wss://").rstrip("/") + "/ws/frontend/"
+
+    def dispense(
+        self,
+        scheduled_datetime: str | None = None,
+        *,
+        dry_run: bool = True,
+        confirm: bool = False,
+    ) -> dict:
+        """WebSocket dispense. Defaults to dry-run (preflight only).
+
+        Pass ``confirm=True`` (and not dry_run) to send dispense_frontend_start
+        when eligibility shows ``time_to_take``.
+        """
+        from .dispense import DispenseError
+
+        # Serialize the eligibility read, journal update, and start across processes
+        # sharing a cache directory. Never send a start if the lock is unavailable.
+        self.token_path.parent.mkdir(parents=True, exist_ok=True)
+        lock = FileLock(str(self.token_path.parent / "dispense.lock"), timeout=1)
+        try:
+            with lock:
+                return self._dispense_locked(scheduled_datetime, dry_run=dry_run, confirm=confirm)
+        except FileLockTimeout as err:
+            raise DispenseError("another dispense operation is in progress") from err
+
+    def _dispense_locked(
+        self,
+        scheduled_datetime: str | None,
+        *,
+        dry_run: bool,
+        confirm: bool,
+    ) -> dict[str, Any]:
+        from datetime import datetime, timezone
+
+        from .dispense import (
+            DispenseJournal,
+            DispenseOutcomeUnknown,
+            check_eligibility,
+            dispense_scheduled_dose,
+        )
+
+        self.ensure_auth()
+        assert self.tokens
+        home = self.home.doses()
+        journal_path = self.token_path.parent / "dispense_journal.json"
+        journal = DispenseJournal(journal_path)
+        elig = check_eligibility(home if isinstance(home, dict) else None, journal=journal.load())
+        target = scheduled_datetime or elig.scheduled_datetime
+        if scheduled_datetime and scheduled_datetime != elig.scheduled_datetime:
+            raise ValueError("scheduled_datetime must match the eligible dose")
+        if not elig.eligible or not target:
+            return {
+                "success": False,
+                "status": "not_eligible",
+                "reason": elig.reason,
+                "scheduled_datetime": elig.scheduled_datetime,
+                "window_opens_at": elig.window_opens_at.isoformat()
+                if elig.window_opens_at
+                else None,
+                "window_closes_at": elig.window_closes_at.isoformat()
+                if elig.window_closes_at
+                else None,
+            }
+        do_start = confirm and not dry_run
+
+        def _mark_start() -> None:
+            journal.mark(target, "start_sent", at=datetime.now(timezone.utc).isoformat())
+
+        headers = {
+            "accept": "application/json, text/plain, */*",
+            "User-Agent": OKHTTP_USER_AGENT,
+            "x-hero-client": HERO_CLIENT,
+            **self._auth_headers(),
+        }
+        try:
+            result = dispense_scheduled_dose(
+                ws_url=self.ws_url,
+                headers=headers,
+                access_token=self.tokens.access_token,
+                account_id=self.account_id,
+                scheduled_datetime=target,
+                dry_run=not do_start,
+                on_start_sent=_mark_start if do_start else None,
+            )
+        except DispenseOutcomeUnknown as err:
+            journal.mark(target, "outcome_unknown", error=str(err))
+            raise
+        if result.get("status") == "completed":
+            journal.mark(target, "completed")
+        return result
+
+    # --- auth ---------------------------------------------------------------
+
+    def login(self, *, interactive: bool = False) -> TokenSet:
+        del interactive  # password flow replaces browser PKCE
+        env_tokens = tokens_from_env()
+        if env_tokens and env_tokens.access_token and not env_tokens.expired:
+            self.tokens = env_tokens
+            self.tokens.save(self.token_path)
+            self._maybe_discover_account()
+            return self.tokens
+        if env_tokens and env_tokens.refresh_token:
+            self.tokens = self.oauth.refresh(env_tokens.refresh_token)
+            self.tokens.save(self.token_path)
+            self._maybe_discover_account()
+            return self.tokens
+        if self.token_path.exists():
+            cached = TokenSet.load(self.token_path)
+            if cached.refresh_token and (not cached.access_token or cached.expired):
+                self.tokens = self.oauth.refresh(cached.refresh_token)
+                self.tokens.save(self.token_path)
+                self._maybe_discover_account()
+                return self.tokens
+            if cached.access_token and not cached.expired:
+                self.tokens = cached
+                self._maybe_discover_account()
+                return self.tokens
+
+        creds = credentials_from_env()
+        if creds:
+            email, password = creds
+            self.tokens = self.oauth.login_with_password(email, password)
+            self.tokens.save(self.token_path)
+            self._maybe_discover_account()
+            return self.tokens
+
+        raise AuthError(
+            "No credentials or tokens available. Set HERO_USERNAME/HERO_EMAIL + "
+            "HERO_PASSWORD in .env, or provide HERO_REFRESH_TOKEN."
+        )
+
+    def _maybe_discover_account(self) -> None:
+        if self.account_id:
+            return
+        try:
+            accounts = self.caregivers.patient_list()
+        except RateLimitError:
+            raise
+        except httpx.HTTPError, ValueError:
+            return
+        ids: list[str] = []
+        if isinstance(accounts, list):
+            rows = accounts
+        elif isinstance(accounts, dict):
+            rows = accounts.get("results", [])
+        else:
+            rows = []
+        for row in rows:
+            if isinstance(row, dict) and row.get("account_id"):
+                ids.append(str(row["account_id"]))
+        if len(ids) == 1:
+            self.account_id = ids[0]
+        elif len(ids) > 1:
+            requested = os.getenv("HERO_ACCOUNT_ID", "").strip()
+            if requested and requested in ids:
+                self.account_id = requested
+
+    def ensure_auth(self) -> TokenSet:
+        if self.tokens is None:
+            return self.login()
+        if self.tokens.expired and self.tokens.refresh_token:
+            self.tokens = self.oauth.refresh(self.tokens.refresh_token)
+            self.tokens.save(self.token_path)
+        if self.tokens.expired:
+            raise AuthError("access token expired and cannot be refreshed")
+        if not self.tokens.access_token:
+            raise AuthError("missing access_token")
+        return self.tokens
+
+    def close(self) -> None:
+        self._http.close()
+        self._auth_http.close()
+
+    def __enter__(self) -> "HeroClient":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
+    # --- HTTP ---------------------------------------------------------------
+
+    def _auth_headers(self, *, account_id: str | None = None) -> dict[str, str]:
+        tokens = self.ensure_auth()
+        headers = {"authorization": f"Bearer {tokens.access_token}"}
+        selected = self.account_id if account_id is None else account_id
+        if selected:
+            headers["x-hero-account"] = selected
+        return headers
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        base: str | None = None,
+        params: dict[str, Any] | None = None,
+        json: Any = None,
+        data: Any = None,
+        auth: bool = True,
+        account_id: str | None = None,
+        headers: dict[str, str] | None = None,
+        trailing_slash: bool = True,
+    ) -> httpx.Response:
+        base = (base or self.api_url).rstrip("/") + "/"
+        if trailing_slash and not path.startswith("http"):
+            path = _with_trailing_slash(path)
+        url = path if path.startswith("http") else base + path.lstrip("/")
+        if auth and path.startswith("http"):
+            raise ValueError("authenticated requests require a relative path")
+        hdrs = dict(headers or {})
+        if auth:
+            hdrs.update(self._auth_headers(account_id=account_id))
+        return self._http.request(method, url, params=params, json=json, data=data, headers=hdrs)
+
+    def get_json(self, path: str, **kwargs: Any) -> Any:
+        r = self.request("GET", path, **kwargs)
+        self._raise(r)
+        if not r.content:
+            return None
+        return r.json()
+
+    def post_json(self, path: str, body: Any = None, **kwargs: Any) -> Any:
+        r = self.request("POST", path, json=body if body is not None else {}, **kwargs)
+        self._raise(r)
+        if not r.content:
+            return None
+        ctype = r.headers.get("content-type", "")
+        if "application/json" in ctype:
+            return r.json()
+        return r.text
+
+    def put_json(self, path: str, body: Any = None, **kwargs: Any) -> Any:
+        r = self.request("PUT", path, json=body if body is not None else {}, **kwargs)
+        self._raise(r)
+        if not r.content:
+            return None
+        return r.json() if "application/json" in r.headers.get("content-type", "") else r.text
+
+    def patch_json(self, path: str, body: Any = None, **kwargs: Any) -> Any:
+        r = self.request("PATCH", path, json=body if body is not None else {}, **kwargs)
+        self._raise(r)
+        if not r.content:
+            return None
+        ctype = r.headers.get("content-type", "")
+        if "application/json" in ctype:
+            return r.json()
+        return r.text
+
+    @staticmethod
+    def _raise(r: httpx.Response) -> None:
+        raise_if_rate_limited(r, where="cloud API")
+        if r.status_code >= 400:
+            raise httpx.HTTPStatusError(
+                f"{r.status_code} {r.request.method} {r.request.url}\n{r.text[:2000]}",
+                request=r.request,
+                response=r,
+            )

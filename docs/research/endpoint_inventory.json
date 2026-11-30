@@ -1,0 +1,805 @@
+{
+  "version": 1,
+  "sources": [
+    "research/frontend_endpoints_clean.txt",
+    "code/herohealth/api.py",
+    "ha-herohealth api client",
+    "BuildConfig API_NOT_URL"
+  ],
+  "hard_block_live": [
+    "set-new-pass",
+    "invite-caregiver",
+    "invite-caregivers",
+    "invite-owner",
+    "pair-by-pin",
+    "safe-pair-by-pin",
+    "set-app-based-dispense",
+    "report-adherence",
+    "report-multiple-adherence",
+    "set-adherence",
+    "register",
+    "user-config-activate"
+  ],
+  "endpoints": [
+    {
+      "path": "/frontend/about/teammate-nudge-blockpages/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/caregiver-patient-list/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/check-app-version/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/check-hero-offline/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/change-email-and-resend-activation/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/change-primary-user-invitation-email/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/check-email-exists/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/check-membership-and-pair/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/check-primary-user-details/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/confirm-email/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/pairing-intent/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/pending-setup-actions/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/pill-acceptance-recommendation/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/register-as-admin-caregiver/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/register-as-invited-caregiver/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/register-as-invited-primary-user/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/register-as-primary-user/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/send-confirmation-email/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/user-relationships/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/v4/caregiver/add-primary-user/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/caregiver/register-as-admin/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/check-email-confirmed/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/v4/check-membership-for-registered-user/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/v4/check-membership-for-unregistered-user/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/v4/check-primary-user-email-exists/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/v4/confirm-email/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/device-status-check/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/v4/device-user-relation/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/onboarding/create-fre-config/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/onboarding/create-users/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/onboarding/verification-email-send/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/onboarding/verification-email-verify/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/pairing-intent/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/v4/pending-setup-actions/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fre/v4/pill-slots/in-to-out/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/pill-slots/out-to-in/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/primary-user/register-as-admin/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/primary-user/register-as-read-only/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/send-confirmation-email/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/fre/v4/unpaired-devices/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/fw-supported-features/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/get-caregivers/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/get-home-screen-events/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/get-notification-prefs/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/get-pills-for-refill-from-config/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/get-taken-slots/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/get-user-tokens/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/home-screen-doses/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/init-data-transfer/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/insights/insights-list/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/insights/milestones-list/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/insights/report-useful/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/insurance/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/intercom/create-ticket/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/intercom/hash/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/invite-caregiver/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/invite-caregivers/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/invite-owner/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/journal/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/journal-preference/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/last-d2d-config/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/logout/",
+      "tag": "session_soft",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/notification-response/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/owner-details/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/owner-push-notification-preferences/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/pair-by-pin/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/pill-images-edit/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/pill-properties-read/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/pill-properties-read/pill-remaining-days/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/pill-set-properties/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/pill-stats/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/pills-by-schedules/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/primary-user/setup-as-other-primary-user/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/reconnect/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/referral-count/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/register/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/register-endpoint/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/report-adherence/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/report-multiple-adherence/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/resend-activation-code/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/resend-health-connect-invite/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/safe-pair-by-pin/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/safety-settings-read/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/safety-settings-set/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/select-provider/changet/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/session-start/",
+      "tag": "session_soft",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/set-15-mins-alert-channel/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-adherence/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-app-based-dispense/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-d2d-config/",
+      "tag": "mutate_reversible",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-email/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-first-last-name/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-hero-alert-prefs/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-mobile/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-new-pass/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-refill-prompt/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/set-user-flag/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/setup-new-hero/for-loved-one/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/setup-new-hero/for-myself/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/setup-new-hero/pairing-intent/",
+      "tag": "onboarding_only",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/share-med-list-pdf-lib/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/signature/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/stats/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/survey/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/switch-to-admin-caregiver/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/unregister-endpoints/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/user-acceptance/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/user-config-activate/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/user-config-add-pill/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/user-config-current/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/user-config-d2d-modify-schedule-time/",
+      "tag": "mutate_reversible",
+      "implemented": true,
+      "live_probe": false,
+      "method": "PATCH",
+      "notes": "Live-confirmed: PATCH with old_time, new_time, dow"
+    },
+    {
+      "path": "/frontend/user-config-d2d-pill/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/user-config-d2d-pin/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/user-config-d2d-safe-modify-schedule-time/",
+      "tag": "mutate_reversible",
+      "implemented": true,
+      "live_probe": false,
+      "method": "PATCH",
+      "notes": "Live-confirmed: PATCH with old_time, new_time, dow"
+    },
+    {
+      "path": "/frontend/user-config-d2d-schedule/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/user-config-get-unfinished/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/user-config-set-parental-lock/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/user-config-single-d2d-schedule/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/user-details/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/user-flags/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/user-status/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/v4/user-details/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/vacation-download-schedules/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/vacation-get-config/",
+      "tag": "read",
+      "implemented": true,
+      "live_probe": true
+    },
+    {
+      "path": "/frontend/vacation-set-config/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    },
+    {
+      "path": "/frontend/vacation-set-timezone/",
+      "tag": "mutate_dangerous",
+      "implemented": true,
+      "live_probe": false
+    }
+  ],
+  "websocket": {
+    "path": "wss://cloud.herohealth.com/ws/frontend/",
+    "tag": "mutate_dangerous",
+    "implemented": true,
+    "live_probe": false,
+    "notes": "dispense state machine; start only with --confirm when time_to_take"
+  },
+  "stats": {
+    "total_http": 126,
+    "by_tag": {
+      "read": 56,
+      "onboarding_only": 25,
+      "mutate_dangerous": 40,
+      "session_soft": 2,
+      "mutate_reversible": 3
+    },
+    "implemented": 126,
+    "missing": 0,
+    "probe_candidates": 58
+  }
+}

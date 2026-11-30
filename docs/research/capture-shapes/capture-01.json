@@ -1,0 +1,934 @@
+{
+  "field_001": "<redacted>",
+  "field_002": "<redacted>",
+  "field_003": "<redacted>",
+  "field_004": {
+    "field_001": "<redacted>",
+    "field_002": "<redacted>",
+    "field_003": "<redacted>",
+    "field_004": "<redacted>",
+    "field_005": "<redacted>",
+    "field_006": "<redacted>",
+    "field_007": "<redacted>",
+    "field_008": "<redacted>",
+    "field_009": "<redacted>",
+    "field_010": "<redacted>",
+    "field_011": "<redacted>",
+    "field_012": "<redacted>",
+    "field_013": "<redacted>",
+    "field_014": "<redacted>",
+    "field_015": "<redacted>",
+    "field_016": "<redacted>",
+    "field_017": "<redacted>",
+    "field_018": "<redacted>"
+  },
+  "field_005": [
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": [
+        {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>",
+          "field_003": "<redacted>",
+          "field_004": "<redacted>",
+          "field_005": "<redacted>",
+          "field_006": "<redacted>",
+          "field_007": "<redacted>",
+          "field_008": "<redacted>",
+          "field_009": "<redacted>",
+          "field_010": [
+            "<redacted>",
+            "<redacted>"
+          ],
+          "field_011": "<redacted>"
+        },
+        "<redacted>"
+      ]
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": "<redacted>",
+        "field_004": "<redacted>",
+        "field_005": "<redacted>",
+        "field_006": "<redacted>",
+        "field_007": "<redacted>",
+        "field_008": "<redacted>",
+        "field_009": "<redacted>",
+        "field_010": "<redacted>",
+        "field_011": "<redacted>",
+        "field_012": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": "<redacted>"
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [],
+        "field_002": [],
+        "field_003": [],
+        "field_004": "<redacted>",
+        "field_005": []
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": [
+        {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>"
+        },
+        "<redacted>"
+      ]
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": "<redacted>",
+        "field_004": "<redacted>",
+        "field_005": "<redacted>",
+        "field_006": "<redacted>",
+        "field_007": "<redacted>",
+        "field_008": "<redacted>",
+        "field_009": "<redacted>",
+        "field_010": "<redacted>",
+        "field_011": "<redacted>",
+        "field_012": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": []
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": [
+        {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>",
+          "field_003": "<redacted>",
+          "field_004": "<redacted>",
+          "field_005": "<redacted>",
+          "field_006": "<redacted>",
+          "field_007": "<redacted>",
+          "field_008": "<redacted>"
+        },
+        "<redacted>"
+      ]
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          {
+            "field_001": "<redacted>",
+            "field_002": "<redacted>",
+            "field_003": "<redacted>",
+            "field_004": "<redacted>",
+            "field_005": "<redacted>",
+            "field_006": "<redacted>",
+            "field_007": "<redacted>",
+            "field_008": "<redacted>",
+            "field_009": "<redacted>"
+          },
+          "<redacted>"
+        ],
+        "field_002": [
+          {
+            "field_001": "<redacted>",
+            "field_002": "<redacted>",
+            "field_003": "<redacted>",
+            "field_004": "<redacted>",
+            "field_005": "<redacted>",
+            "field_006": "<redacted>",
+            "field_007": "<redacted>",
+            "field_008": "<redacted>",
+            "field_009": "<redacted>"
+          },
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": [
+        {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>",
+          "field_003": "<redacted>",
+          "field_004": "<redacted>",
+          "field_005": "<redacted>"
+        },
+        "<redacted>"
+      ]
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          {
+            "field_001": "<redacted>",
+            "field_002": "<redacted>"
+          },
+          "<redacted>"
+        ],
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          {
+            "field_001": "<redacted>",
+            "field_002": "<redacted>",
+            "field_003": "<redacted>",
+            "field_004": "<redacted>",
+            "field_005": "<redacted>"
+          },
+          "<redacted>"
+        ],
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": []
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {}
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>",
+          "field_003": "<redacted>",
+          "field_004": "<redacted>",
+          "field_005": "<redacted>",
+          "field_006": "<redacted>",
+          "field_007": [
+            "<redacted>",
+            "<redacted>"
+          ]
+        },
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": "<redacted>",
+        "field_004": "<redacted>",
+        "field_005": "<redacted>",
+        "field_006": "<redacted>",
+        "field_007": "<redacted>",
+        "field_008": "<redacted>",
+        "field_009": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          {
+            "field_001": "<redacted>",
+            "field_002": "<redacted>",
+            "field_003": "<redacted>",
+            "field_004": "<redacted>",
+            "field_005": "<redacted>"
+          },
+          "<redacted>"
+        ],
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": "<redacted>",
+        "field_004": "<redacted>",
+        "field_005": "<redacted>",
+        "field_006": "<redacted>",
+        "field_007": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>",
+          "field_003": "<redacted>"
+        }
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": [
+        {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>",
+          "field_003": "<redacted>",
+          "field_004": "<redacted>",
+          "field_005": "<redacted>"
+        },
+        "<redacted>"
+      ]
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": []
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": "<redacted>",
+        "field_004": "<redacted>",
+        "field_005": [],
+        "field_006": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": [],
+        "field_004": "<redacted>",
+        "field_005": "<redacted>",
+        "field_006": "<redacted>",
+        "field_007": "<redacted>",
+        "field_008": "<redacted>",
+        "field_009": {
+          "field_001": "<redacted>"
+        },
+        "field_010": "<redacted>",
+        "field_011": "<redacted>",
+        "field_012": "<redacted>",
+        "field_013": "<redacted>",
+        "field_014": "<redacted>",
+        "field_015": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": "<redacted>",
+        "field_004": "<redacted>",
+        "field_005": "<redacted>",
+        "field_006": "<redacted>",
+        "field_007": "<redacted>",
+        "field_008": [
+          "<redacted>",
+          "<redacted>"
+        ],
+        "field_009": "<redacted>",
+        "field_010": "<redacted>",
+        "field_011": "<redacted>",
+        "field_012": "<redacted>",
+        "field_013": "<redacted>",
+        "field_014": "<redacted>",
+        "field_015": [],
+        "field_016": "<redacted>",
+        "field_017": "<redacted>",
+        "field_018": "<redacted>",
+        "field_019": "<redacted>",
+        "field_020": "<redacted>",
+        "field_021": {
+          "field_001": "<redacted>"
+        },
+        "field_022": [
+          {
+            "field_001": "<redacted>",
+            "field_002": "<redacted>",
+            "field_003": "<redacted>",
+            "field_004": "<redacted>",
+            "field_005": "<redacted>",
+            "field_006": "<redacted>",
+            "field_007": "<redacted>",
+            "field_008": "<redacted>"
+          },
+          "<redacted>"
+        ],
+        "field_023": "<redacted>",
+        "field_024": "<redacted>",
+        "field_025": "<redacted>",
+        "field_026": "<redacted>",
+        "field_027": "<redacted>",
+        "field_028": {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>",
+          "field_003": "<redacted>",
+          "field_004": "<redacted>",
+          "field_005": "<redacted>",
+          "field_006": "<redacted>",
+          "field_007": "<redacted>",
+          "field_008": "<redacted>",
+          "field_009": "<redacted>",
+          "field_010": "<redacted>",
+          "field_011": "<redacted>",
+          "field_012": "<redacted>"
+        },
+        "field_029": "<redacted>",
+        "field_030": "<redacted>",
+        "field_031": "<redacted>",
+        "field_032": "<redacted>",
+        "field_033": "<redacted>",
+        "field_034": "<redacted>",
+        "field_035": "<redacted>",
+        "field_036": "<redacted>",
+        "field_037": {
+          "field_001": "<redacted>"
+        },
+        "field_038": "<redacted>",
+        "field_039": "<redacted>",
+        "field_040": "<redacted>",
+        "field_041": "<redacted>",
+        "field_042": "<redacted>",
+        "field_043": "<redacted>",
+        "field_044": "<redacted>",
+        "field_045": "<redacted>",
+        "field_046": {
+          "field_001": [],
+          "field_002": [],
+          "field_003": [],
+          "field_004": "<redacted>",
+          "field_005": []
+        },
+        "field_047": [],
+        "field_048": "<redacted>",
+        "field_049": "<redacted>",
+        "field_050": {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>",
+          "field_003": "<redacted>"
+        },
+        "field_051": "<redacted>",
+        "field_052": "<redacted>",
+        "field_053": {
+          "field_001": "<redacted>",
+          "field_002": "<redacted>",
+          "field_003": "<redacted>",
+          "field_004": "<redacted>"
+        },
+        "field_054": "<redacted>",
+        "field_055": "<redacted>",
+        "field_056": "<redacted>",
+        "field_057": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": "<redacted>",
+        "field_004": "<redacted>",
+        "field_005": [],
+        "field_006": "<redacted>"
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": [
+          "<redacted>",
+          "<redacted>"
+        ]
+      }
+    },
+    {
+      "field_001": "<redacted>",
+      "field_002": "<redacted>",
+      "field_003": "<redacted>",
+      "field_004": "<redacted>",
+      "field_005": "<redacted>",
+      "field_006": {
+        "field_001": "<redacted>",
+        "field_002": "<redacted>",
+        "field_003": "<redacted>",
+        "field_004": "<redacted>",
+        "field_005": "<redacted>",
+        "field_006": "<redacted>",
+        "field_007": "<redacted>",
+        "field_008": "<redacted>"
+      }
+    }
+  ]
+}
