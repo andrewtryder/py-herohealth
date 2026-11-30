@@ -36,28 +36,18 @@ jobs:
       actions: write
       contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
       - name: Run CI on release pull request head
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           PRS: ${{ needs.release-please.outputs.prs }}
-        run: |
-          set -euo pipefail
-          head_sha="$(python3 - <<'PY'
-          import json, os, sys
-          raw = os.environ.get("PRS", "").strip()
-          if not raw:
-              sys.exit(0)
-          prs = json.loads(raw)
-          if not prs:
-              sys.exit(0)
-          print(prs[0].get("headSha", ""))
-          PY
-          )"
-          if [ -z "$head_sha" ]; then
-            echo "No release PR head SHA to dispatch."
-            exit 0
-          fi
-          gh workflow run ci.yml --ref "$head_sha"
+        run: python3 .github/scripts/dispatch_release_pr_ci.py
   dispatch-publish:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
