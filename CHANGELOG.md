@@ -2,7 +2,7 @@
 
 All notable changes are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [0.1.0] - Unreleased
+## [0.1.0]
 
 ### Added
 
@@ -15,3 +15,6 @@ All notable changes are documented here following [Keep a Changelog](https://kee
 - Support Python 3.12 through 3.14.
 - Reject untrusted credential destinations, credential-bearing redirects, malformed token data, and ambiguous dispense inputs.
 - Remove sensitive response content from HTTP and OAuth error messages and restrict published distribution contents.
+- Require filelock 4.2.1 or newer within major version 4 to exclude vulnerable releases.
+- Require python-dotenv 1.2.2 or newer within major version 1 to exclude vulnerable releases.
+- Gate publishing on the same test matrix, dependency audit, and validated build used by CI.
