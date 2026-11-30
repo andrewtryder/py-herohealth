@@ -22,7 +22,7 @@ class PatientListResponse(TypedDict, total=False):
 
 
 class UserStatus(TypedDict, total=False):
-    """Partial user-status payload; additional server fields may appear."""
+    """Partial user-status mapping observed in captures; fields are not exhaustively validated."""
 
     status: Any
     account_id: NotRequired[str]
@@ -35,6 +35,8 @@ class ScheduledDose(TypedDict, total=False):
 
 
 class HomeDosesResponse(TypedDict, total=False):
+    """Partial home-doses mapping; either ``doses`` or ``results`` may carry dose rows."""
+
     doses: NotRequired[list[ScheduledDose]]
     results: NotRequired[list[ScheduledDose]]
 
@@ -48,6 +50,7 @@ class DeviceConfig(TypedDict, total=False):
 
 
 def as_user_status(value: Any) -> UserStatus:
+    """Return a dict view for user-status JSON without deep field validation."""
     from .exceptions import ResponseValidationError
 
     if not isinstance(value, dict):
@@ -56,6 +59,7 @@ def as_user_status(value: Any) -> UserStatus:
 
 
 def as_home_doses(value: Any) -> HomeDosesResponse:
+    """Return a dict view for home-doses JSON without deep field validation."""
     from .exceptions import ResponseValidationError
 
     if not isinstance(value, dict):

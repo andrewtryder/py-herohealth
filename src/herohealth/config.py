@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +33,25 @@ class HeroClientConfig:
     load_dotenv: bool = True
     persist_tokens: bool = True
     request_timeout: float = 60.0
+
+    def __post_init__(self) -> None:
+        for label, value in (
+            ("api_url", self.api_url),
+            ("rtm_url", self.rtm_url),
+            ("oauth_endpoint", self.oauth_endpoint),
+        ):
+            try:
+                https_origin(value)
+            except ValueError as err:
+                raise ConfigurationError(f"{label} must use HTTPS") from err
+        if not isinstance(self.request_timeout, (int, float)) or not math.isfinite(
+            self.request_timeout
+        ):
+            raise ConfigurationError("request_timeout must be a finite number of seconds")
+        if self.request_timeout <= 0:
+            raise ConfigurationError("request_timeout must be positive")
+        if not self.oauth_client_id.strip():
+            raise ConfigurationError("oauth_client_id must not be empty")
 
     @classmethod
     def from_sources(
@@ -71,19 +91,6 @@ class HeroClientConfig:
         resolved_token = token_path or DEFAULT_TOKEN_PATH
         resolved_account = account_id or environment.get("HERO_ACCOUNT_ID", "").strip() or None
 
-        for label, value in (
-            ("api_url", resolved_api),
-            ("rtm_url", resolved_rtm),
-            ("oauth_endpoint", resolved_oauth),
-        ):
-            try:
-                https_origin(value)
-            except ValueError as err:
-                raise ConfigurationError(f"{label} must use HTTPS") from err
-
-        if request_timeout <= 0:
-            raise ConfigurationError("request_timeout must be positive")
-
         return cls(
             api_url=resolved_api,
             rtm_url=resolved_rtm,
@@ -97,13 +104,14 @@ class HeroClientConfig:
         )
 
     def __repr__(self) -> str:
+        account = "<set>" if self.account_id else None
         return (
             "HeroClientConfig("
             f"api_url={self.api_url!r}, "
             f"rtm_url={self.rtm_url!r}, "
             f"oauth_endpoint={self.oauth_endpoint!r}, "
             f"token_path={self.token_path!r}, "
-            f"account_id={self.account_id!r}, "
+            f"account_id={account!r}, "
             f"persist_tokens={self.persist_tokens}, "
             f"request_timeout={self.request_timeout})"
         )
