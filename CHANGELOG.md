@@ -4,10 +4,29 @@ All notable changes are documented here following [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
-### Changed
+## [0.1.1] - 2026-11-30
 
-- Modernize CI, development tooling, package metadata, and contributor documentation.
-- Add minimum dependency, cross-platform, and source-distribution validation to CI.
+A maintenance release focused on usability, documentation, package presentation, and development infrastructure. Existing Python SDK interfaces and safety safeguards are unchanged.
+
+### Documentation
+
+- Redesign the README with an approachable quick-start guide, improved Python and CLI examples, and expanded authentication, configuration, and error-handling documentation.
+- Clarify supported functionality and experimental API limitations.
+- Improve security and contribution guidance.
+
+### Packaging
+
+- Modernize SPDX license metadata.
+- Expand package discovery keywords.
+- Improve distribution verification and clean wheel and source-distribution installation checks.
+
+### Development and CI
+
+- Update GitHub Actions to modern, immutable release pins.
+- Update pre-commit hooks, Ruff, and mypy.
+- Add GitHub Actions security analysis with zizmor.
+- Expand minimum-dependency testing and targeted macOS and Windows validation.
+- Improve scheduled dependency auditing and release artifact verification.
 
 ## [0.1.0] - 2026-11-30
 
