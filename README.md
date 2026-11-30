@@ -34,6 +34,16 @@ pip install herohealth
 
 Requires Python 3.12, 3.13, or 3.14.
 
+For local development, create a virtual environment and install the package in editable mode:
+
+```sh
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+```
+
+Copy [`.env.example`](https://github.com/andrewtryder/py-herohealth/blob/main/.env.example) when configuring credentials locally. Environment variables take precedence over `.env`.
+
 To upgrade an existing installation:
 
 ```sh
@@ -44,7 +54,7 @@ pip install --upgrade herohealth
 
 ### 1. Configure your credentials
 
-Create a `.env` file in your working directory:
+Create a `.env` file in your working directory (see [`.env.example`](https://github.com/andrewtryder/py-herohealth/blob/main/.env.example)):
 
 ```dotenv
 HERO_EMAIL=your-email@example.com
@@ -98,6 +108,12 @@ Additional endpoint wrappers are available as experimental interfaces. Their beh
 ## Command-line interface
 
 The `herohealth` command is installed automatically with the package.
+
+Display the installed package version (no network or credentials required):
+
+```sh
+herohealth --version
+```
 
 Display available commands:
 
@@ -168,9 +184,7 @@ You can customize the cache location:
 from pathlib import Path
 from herohealth import HeroClient
 
-with HeroClient(
-    token_path=Path.home() / ".herohealth" / "tokens.json"
-) as hero:
+with HeroClient(token_path=Path.home() / ".herohealth" / "tokens.json") as hero:
     hero.login()
 ```
 
@@ -178,7 +192,7 @@ Use a private directory and avoid storing credentials in shared or publicly acce
 
 ### Multiple accounts
 
-If your Hero account provides access to multiple accounts, configure `HERO_ACCOUNT_ID` or pass the `account_id` argument explicitly. Automatic account discovery is limited to observed API behavior.
+If your Hero account provides access to multiple accounts, configure `HERO_ACCOUNT_ID` or pass the `account_id` argument explicitly. Login raises `AuthError` when several accounts are visible and `HERO_ACCOUNT_ID` is unset.
 
 ## Error handling
 

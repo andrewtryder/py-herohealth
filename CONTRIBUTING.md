@@ -10,4 +10,16 @@ Research contributions belong in `docs/research/`; describe evidence, uncertaint
 
 Please follow the [code of conduct](https://github.com/andrewtryder/py-herohealth/blob/main/CODE_OF_CONDUCT.md). Report security issues privately as described in the [security policy](https://github.com/andrewtryder/py-herohealth/blob/main/SECURITY.md).
 
-For a release, update the changelog and version, then commit the change and push the matching `v<version>` tag. The release workflow reruns the CI matrix and actionlint for that tag, builds the distributions once, checks their metadata and clean installation, audits their resolved runtime dependencies, and publishes the validated artifacts with OIDC. A manual run of the release workflow validates without publishing. Configure a PyPI trusted publisher for this repository, workflow `release.yml`, and GitHub environment `pypi` before pushing a release tag. A failed check blocks publishing.
+## Releases
+
+Do not hand-edit `__version__` in [`src/herohealth/__init__.py`](src/herohealth/__init__.py) or bump `.release-please-manifest.json` for a normal release. [Release Please](https://github.com/googleapis/release-please) opens a release pull request on `main` from conventional commits (`fix:` patch, `feat:` minor while pre-1.0).
+
+1. Merge feature and fix pull requests into `main` using Conventional Commits.
+2. Wait for the **Release Please** workflow to open or update the release pull request.
+3. Confirm required CI checks pass on that pull request head (the workflow dispatches **CI** when `GITHUB_TOKEN` would not trigger checks automatically).
+4. Review the release pull request changelog and version, then merge it.
+5. Release Please creates the `v*` tag and GitHub Release, then dispatches **Publish** (`release.yml`) on that tag.
+6. **Publish** rebuilds and validates artifacts, confirms the version is not already on PyPI, and stops at the protected `pypi` environment.
+7. A maintainer approves the `pypi` deployment in the GitHub Actions UI after reviewing the validation summary and SHA-256 manifest. Never approve publication through the API or disable environment protection.
+
+Manual validation: run **Publish** with `publish=false` (default) on a branch to exercise validation without uploading. Trusted publishing is configured for owner `andrewtryder`, repository `py-herohealth`, workflow `release.yml`, environment `pypi`.
