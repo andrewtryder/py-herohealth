@@ -18,5 +18,10 @@ def write_private_text(path: Path, text: str) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
+        if os.name == "posix":
+            os.chmod(path, 0o600)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
     finally:
         temporary.unlink(missing_ok=True)
