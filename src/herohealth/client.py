@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
 from filelock import FileLock, Timeout as FileLockTimeout
-from dotenv import load_dotenv
 
 from . import api
 from ._json import JSONValue
@@ -23,8 +24,7 @@ from .auth import (
     raise_if_rate_limited,
     tokens_from_env,
 )
-
-DEFAULT_TOKEN_PATH = Path.home() / ".cache" / "herohealth" / "tokens.json"
+from .config import HeroClientConfig
 
 HERO_CLIENT = "HeroApp;android-33;3.8.6"
 OKHTTP_USER_AGENT = "okhttp/4.9.2"
@@ -51,9 +51,15 @@ class HeroClient:
         oauth_client_id: OAuth client ID, overriding the environment and default.
         token_path: Location of the token cache and dispense lock/journal directory.
         account_id: Account header value; falls back to ``HERO_ACCOUNT_ID``.
+        config: Pre-resolved configuration object, overriding other settings.
+        http: Optional caller-owned cloud HTTP client.
+        auth_http: Optional caller-owned OAuth HTTP client.
+        load_dotenv: Load ``.env`` from the working directory when ``config`` is omitted.
+        persist_tokens: Persist refreshed tokens to ``token_path`` when true.
+        request_timeout: Timeout (seconds) for internally created HTTP clients.
 
     Configured service origins must use HTTPS. Use as a context manager or call
-    :meth:`close` to release the client's HTTP connections.
+    :meth:`close` to release internally owned HTTP connections.
     """
 
     def __init__(
@@ -65,29 +71,38 @@ class HeroClient:
         oauth_client_id: str | None = None,
         token_path: Path | None = None,
         account_id: str | None = None,
+        config: HeroClientConfig | None = None,
+        http: httpx.Client | None = None,
+        auth_http: httpx.Client | None = None,
+        load_dotenv: bool = True,
+        persist_tokens: bool = True,
+        request_timeout: float = 60.0,
     ) -> None:
-        load_dotenv(Path.cwd() / ".env")
-        self.api_url = (
-            api_url or os.getenv("HERO_API_URL") or "https://cloud.herohealth.com/"
-        ).rstrip("/") + "/"
-        self.rtm_url = (
-            rtm_url or os.getenv("HERO_RTM_URL") or "https://rtm.herohealth.com/"
-        ).rstrip("/") + "/"
-        self.oauth_endpoint = (
-            oauth_endpoint or os.getenv("HERO_OAUTH_ENDPOINT") or "https://id.herohealth.com/"
-        ).rstrip("/")
-        self._trusted_origins = {https_origin(self.api_url), https_origin(self.rtm_url)}
-        https_origin(self.oauth_endpoint)
-        self.oauth_client_id = (
-            oauth_client_id
-            or os.getenv("HERO_OAUTH_CLIENT_ID")
-            or "sGNw0O6padHYWwSWIon21jt1QqEYAkmZLYUps60L"
+        self.config = config or HeroClientConfig.from_sources(
+            api_url=api_url,
+            rtm_url=rtm_url,
+            oauth_endpoint=oauth_endpoint,
+            oauth_client_id=oauth_client_id,
+            token_path=token_path,
+            account_id=account_id,
+            load_dotenv=load_dotenv,
+            persist_tokens=persist_tokens,
+            request_timeout=request_timeout,
         )
-        self.token_path = token_path or DEFAULT_TOKEN_PATH
-        self.account_id = account_id or os.getenv("HERO_ACCOUNT_ID", "").strip() or None
+        self.api_url = self.config.api_url
+        self.rtm_url = self.config.rtm_url
+        self.oauth_endpoint = self.config.oauth_endpoint
+        self._trusted_origins = {https_origin(self.api_url), https_origin(self.rtm_url)}
+        self.oauth_client_id = self.config.oauth_client_id
+        self.token_path = self.config.token_path
+        self.account_id = self.config.account_id
+        self._persist_tokens = self.config.persist_tokens
         self.tokens: TokenSet | None = None
-        self._http = httpx.Client(
-            timeout=60.0,
+        self._owns_http = http is None
+        self._owns_auth_http = auth_http is None
+        timeout = self.config.request_timeout
+        self._http = http or httpx.Client(
+            timeout=timeout,
             follow_redirects=False,
             headers={
                 "accept": "application/json, text/plain, */*",
@@ -95,9 +110,8 @@ class HeroClient:
                 "x-hero-client": HERO_CLIENT,
             },
         )
-        # Separate cookie jar for IdP login HTML <-> form POST.
-        self._auth_http = httpx.Client(
-            timeout=60.0,
+        self._auth_http = auth_http or httpx.Client(
+            timeout=timeout,
             follow_redirects=False,
             headers={
                 "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036)"
@@ -216,6 +230,35 @@ class HeroClient:
 
     # --- auth ---------------------------------------------------------------
 
+    def _save_tokens(self) -> None:
+        if self._persist_tokens and self.tokens is not None:
+            self.tokens.save(self.token_path)
+
+    @contextmanager
+    def _auth_refresh_lock(self) -> Iterator[None]:
+        self.token_path.parent.mkdir(parents=True, exist_ok=True)
+        lock = FileLock(str(self.token_path.parent / "auth.lock"), timeout=30)
+        try:
+            with lock:
+                yield
+        except FileLockTimeout as err:
+            raise AuthError("another client is refreshing credentials") from err
+
+    def _refresh_tokens_locked(self, refresh_token: str) -> TokenSet:
+        with self._auth_refresh_lock():
+            if self.token_path.exists():
+                cached = TokenSet.load(self.token_path)
+                if (
+                    cached.refresh_token == refresh_token
+                    and cached.access_token
+                    and not cached.expired
+                ):
+                    self.tokens = cached
+                    return cached
+            self.tokens = self.oauth.refresh(refresh_token)
+            self._save_tokens()
+            return self.tokens
+
     def login(self, *, interactive: bool = False) -> TokenSet:
         """Authenticate using environment tokens, the cache, or credentials.
 
@@ -231,19 +274,17 @@ class HeroClient:
                 raise AuthError("Invalid token data") from None
         if env_tokens and env_tokens.access_token and not env_tokens.expired:
             self.tokens = env_tokens
-            self.tokens.save(self.token_path)
+            self._save_tokens()
             self._maybe_discover_account()
             return self.tokens
         if env_tokens and env_tokens.refresh_token:
-            self.tokens = self.oauth.refresh(env_tokens.refresh_token)
-            self.tokens.save(self.token_path)
+            self.tokens = self._refresh_tokens_locked(env_tokens.refresh_token)
             self._maybe_discover_account()
             return self.tokens
         if self.token_path.exists():
             cached = TokenSet.load(self.token_path)
             if cached.refresh_token and (not cached.access_token or cached.expired):
-                self.tokens = self.oauth.refresh(cached.refresh_token)
-                self.tokens.save(self.token_path)
+                self.tokens = self._refresh_tokens_locked(cached.refresh_token)
                 self._maybe_discover_account()
                 return self.tokens
             if cached.access_token and not cached.expired:
@@ -255,7 +296,7 @@ class HeroClient:
         if creds:
             email, password = creds
             self.tokens = self.oauth.login_with_password(email, password)
-            self.tokens.save(self.token_path)
+            self._save_tokens()
             self._maybe_discover_account()
             return self.tokens
 
@@ -312,8 +353,7 @@ class HeroClient:
         except (ValueError, OverflowError):
             raise AuthError("Invalid token data") from None
         if self.tokens.refresh_token and (not self.tokens.access_token or self.tokens.expired):
-            self.tokens = self.oauth.refresh(self.tokens.refresh_token)
-            self.tokens.save(self.token_path)
+            self.tokens = self._refresh_tokens_locked(self.tokens.refresh_token)
         if self.tokens.expired:
             raise AuthError("access token expired and cannot be refreshed")
         if not self.tokens.access_token:
@@ -321,17 +361,19 @@ class HeroClient:
         return self.tokens
 
     def close(self) -> None:
-        """Close the HTTP clients and release their connections."""
+        """Close internally owned HTTP clients and release their connections."""
         first: BaseException | None = None
-        try:
-            self._http.close()
-        except Exception as err:
-            first = err
-        try:
-            self._auth_http.close()
-        except Exception as err:
-            if first is None:
+        if self._owns_http:
+            try:
+                self._http.close()
+            except Exception as err:
                 first = err
+        if self._owns_auth_http:
+            try:
+                self._auth_http.close()
+            except Exception as err:
+                if first is None:
+                    first = err
         self.oauth.close()
         if first is not None:
             raise first
