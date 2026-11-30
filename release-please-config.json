@@ -3,12 +3,14 @@
   "bootstrap-sha": "f3f052859583a3f24bd9c8133d19eede517219d1",
   "bump-minor-pre-major": false,
   "bump-patch-for-minor-pre-major": false,
+  "include-component-in-tag": false,
   "packages": {
     ".": {
       "release-type": "python",
       "package-name": "herohealth",
       "changelog-path": "CHANGELOG.md",
       "include-v-in-tag": true,
+      "include-component-in-tag": false,
       "exclude-paths": [".github", "docs", "tests"],
       "changelog-sections": [
         { "type": "feat", "section": "Features" },
