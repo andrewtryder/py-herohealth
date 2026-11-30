@@ -302,6 +302,7 @@ def test_malformed_account_discovery_does_not_select_an_account(tmp_path, monkey
         monkeypatch.setattr(client.caregivers, "patient_list", lambda: accounts)
         client._maybe_discover_account()
         assert client.account_id is None
+        assert client._account_discovery_unresolved
 
 
 @pytest.mark.parametrize(
