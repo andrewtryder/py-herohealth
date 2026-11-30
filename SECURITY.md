@@ -5,13 +5,14 @@ Do not include credentials, account identifiers, personal health data, or raw
 captures in a report; describe the issue with synthetic examples instead. Do
 not open a public issue with vulnerability details.
 
-The 0.1.x series is the intended supported series once released; before the
-first release, fixes apply to the current default branch. There are no other
+The latest release in the 0.1.x series is supported. There are no other
 supported versions.
 
 Protect passwords, access and refresh tokens, cached token files, account data,
 and logs containing personal health information. Use a private cache directory;
 the lock and journal only coordinate clients sharing that directory.
+On Windows, configure the directory's access controls explicitly; POSIX file
+permission bits do not establish equivalent Windows ACL protection.
 
 This is an unofficial, reverse-engineered API. Protocols and responses can
 change without notice. The OAuth callback's state value is checked when
