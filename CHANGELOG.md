@@ -2,6 +2,14 @@
 
 All notable changes are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.1](https://github.com/andrewtryder/py-herohealth/compare/v0.2.0...v0.2.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* bind shared-cache adopts to credential session identity ([5dd68d6](https://github.com/andrewtryder/py-herohealth/commit/5dd68d6e937051e969b0cb8a98380a4b308632c4))
+* isolate auth caches and unresolved account discovery ([23b59e9](https://github.com/andrewtryder/py-herohealth/commit/23b59e989072aa84b93608e96daee424f463c804))
+
 ## [0.2.0](https://github.com/andrewtryder/py-herohealth/compare/v0.1.3...v0.2.0) (2026-11-30)
 
 
