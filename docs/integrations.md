@@ -19,3 +19,10 @@ async def fetch_status():
 ```
 
 Use a private `token_path` per integration instance. Respect rate limits; never retry dispense automatically when the outcome is unknown.
+
+## Downstream compatibility notes
+
+The public [dakahler/ha_herohealth](https://github.com/dakahler/ha_herohealth) custom component currently declares
+`requirements: ["aiohttp>=3.8.0"]` only and does not pin this package. That integration was not audited in-tree;
+verify its transport and auth assumptions before adopting `herohealth` v0.2.x helpers (`HeroClientConfig`,
+injected transports, refresh locking). This repository makes no guarantees about third-party release cadence.
