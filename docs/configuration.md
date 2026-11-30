@@ -1,0 +1,22 @@
+# Configuration reference
+
+`HeroClientConfig.from_sources()` resolves settings with this precedence:
+
+1. Explicit constructor arguments
+2. Process environment variables
+3. Documented defaults
+
+Use `HeroClient(..., load_dotenv=False)` to skip reading `.env`. Use `persist_tokens=False` to skip writing refreshed tokens.
+
+| Variable | Purpose |
+| --- | --- |
+| `HERO_API_URL` | Cloud API base (HTTPS) |
+| `HERO_RTM_URL` | RTM base (HTTPS) |
+| `HERO_OAUTH_ENDPOINT` | Identity provider base (HTTPS) |
+| `HERO_OAUTH_CLIENT_ID` | OAuth client id |
+| `HERO_ACCOUNT_ID` | Account header selection |
+| `HERO_EMAIL` / `HERO_USERNAME` | Login email |
+| `HERO_PASSWORD` | Login password |
+| `HERO_ACCESS_TOKEN` / `HERO_REFRESH_TOKEN` | Pre-issued tokens |
+
+Pass caller-owned `httpx.Client` instances through `http=` and `auth_http=`. `HeroClient.close()` does not close injected clients.
