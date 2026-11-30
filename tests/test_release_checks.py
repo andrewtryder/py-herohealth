@@ -90,11 +90,22 @@ def test_release_artifact_rejects_forbidden_files(bad_name):
 
 def test_manual_release_validation_downloads_artifact_without_publishing():
     workflow = (SCRIPT.parents[1] / "workflows/release.yml").read_text()
-    verify, publish = workflow.split("  publish:\n", 1)
-    assert "  workflow_dispatch:" in verify
+    verify, publish = workflow.split("  publish:\n    if:", 1)
+    publish = "  publish:\n    if:" + publish
+    assert "workflow_dispatch:" in verify
+    assert "inputs:" in verify and "publish:" in verify
     assert "  verify-artifact:" in verify
+    assert "  check-pypi:" in verify
     assert "actions/download-artifact@" in verify
     assert "id-token: write" not in verify
-    assert "github.event_name == 'push'" in publish
+    assert "inputs.publish" in publish
     assert "startsWith(github.ref, 'refs/tags/v')" in publish
-    assert "needs: [validate, verify-artifact]" in publish
+    assert "needs: [validate, verify-artifact, check-pypi]" in publish
+
+
+def test_release_please_workflow_dispatches_publishing():
+    workflow = (SCRIPT.parents[1] / "workflows/release-please.yml").read_text()
+    assert "release-please-action@" in workflow
+    assert "dispatch-publish:" in workflow
+    assert "gh workflow run release.yml" in workflow
+    assert "id-token: write" not in workflow

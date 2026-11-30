@@ -3,10 +3,15 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Request trusted publishing after validation
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: release-${{ github.ref }}-${{ github.event_name }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   validate:
@@ -24,10 +29,38 @@ jobs:
         with:
           name: validated-distribution
           path: dist
-      - run: sha256sum dist/*.whl dist/*.tar.gz
-  publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      - name: Record distribution checksums
+        run: |
+          sha256sum dist/*.whl dist/*.tar.gz | tee "$GITHUB_STEP_SUMMARY"
+  check-pypi:
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.publish)
+      )
     needs: [validate, verify-artifact]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Ensure version is not already published
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 .github/scripts/check_pypi_release.py
+  publish:
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.publish)
+      )
+    needs: [validate, verify-artifact, check-pypi]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: pypi

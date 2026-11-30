@@ -18,7 +18,9 @@ from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 
 FORBIDDEN = {"scripts", "tests", "captures", "artifacts", "docs", "__pycache__"}
-VERSION_SOURCE = Path(__file__).resolve().parents[2] / "src/herohealth/__init__.py"
+ROOT = Path(__file__).resolve().parents[2]
+VERSION_SOURCE = ROOT / "src/herohealth/__init__.py"
+MANIFEST_SOURCE = ROOT / ".release-please-manifest.json"
 
 
 def check_names(names: list[str]) -> None:
@@ -61,6 +63,12 @@ def check_metadata(raw: str) -> str:
         assert os.environ.get("GITHUB_REF_NAME") == "v" + metadata["Version"], (
             "Tag/version mismatch"
         )
+        if MANIFEST_SOURCE.is_file():
+            import json as json_module
+
+            manifest = json_module.loads(MANIFEST_SOURCE.read_text())
+            root_version = manifest.get(".")
+            assert root_version == metadata["Version"], "Release Please manifest mismatch"
     return metadata["Version"]
 
 
