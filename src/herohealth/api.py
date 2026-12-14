@@ -1,20 +1,23 @@
-"""Experimental wrappers over Hero `/frontend/*` paths.
+"""Wrappers over observed HeroConnect `/frontend/*` paths (sync and async).
 
 Extracted endpoint names are research leads, not verified protocol contracts.
 Mutating helpers remain available but are safety-sensitive — prefer
-snapshot → restore for live experiments (see scripts/reversible_lab.py).
+snapshot -> restore for live experiments (see ``scripts/reversible_lab.py``).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from . import endpoints
+
 if TYPE_CHECKING:
+    from .async_client import AsyncHeroClient
     from .client import HeroClient
 
 
 class _API:
-    def __init__(self, client: "HeroClient") -> None:
+    def __init__(self, client: HeroClient) -> None:
         self._c = client
 
     def _g(self, path: str, **kw: Any) -> Any:
@@ -27,606 +30,884 @@ class _API:
         return self._c.patch_json(path, body, **kw)
 
 
-class UserAPI(_API):
-    """Operations for user endpoints.
+class _AsyncAPI:
+    def __init__(self, client: AsyncHeroClient) -> None:
+        self._c = client
 
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    async def _g(self, path: str, **kw: Any) -> Any:
+        return await self._c.get_json(path, **kw)
+
+    async def _p(self, path: str, body: Any = None, **kw: Any) -> Any:
+        return await self._c.post_json(path, body, **kw)
+
+    async def _patch(self, path: str, body: Any = None, **kw: Any) -> Any:
+        return await self._c.patch_json(path, body, **kw)
+
+
+class UserAPI(_API):
+    """Operations for user endpoints."""
 
     def status(self, *, account_id: str | None = None) -> Any:
-        """Call the status endpoint and return its response."""
-        return self._g("/frontend/user-status/", account_id=account_id)
+        return self._g(endpoints.USER_STATUS, account_id=account_id)
 
     def details(self) -> Any:
-        """Call the details endpoint and return its response."""
-        return self._g("/frontend/user-details/")
+        return self._g(endpoints.USER_DETAILS)
 
     def details_v4(self) -> Any:
-        """Call the details v4 endpoint and return its response."""
-        return self._g("/frontend/v4/user-details/")
+        return self._g(endpoints.USER_DETAILS_V4)
 
     def flags(self) -> Any:
-        """Call the flags endpoint and return its response."""
-        return self._g("/frontend/user-flags/")
+        return self._g(endpoints.USER_FLAGS)
 
     def tokens(self) -> Any:
-        """Call the tokens endpoint and return its response."""
-        return self._p("/frontend/get-user-tokens/")
+        return self._p(endpoints.USER_TOKENS)
 
     def session_start(self) -> Any:
-        """Call the session start endpoint and return its response."""
-        return self._p("/frontend/session-start/")
+        return self._p(endpoints.SESSION_START)
 
     def logout(self) -> Any:
-        """Call the logout endpoint and return its response."""
-        return self._p("/frontend/logout/")
+        return self._p(endpoints.LOGOUT)
 
     def acceptance(self) -> Any:
-        """Call the acceptance endpoint and return its response."""
-        return self._g("/frontend/user-acceptance/")
+        return self._g(endpoints.USER_ACCEPTANCE)
 
     def owner_details(self) -> Any:
-        """Call the owner details endpoint and return its response."""
-        return self._g("/frontend/owner-details/")
+        return self._g(endpoints.OWNER_DETAILS)
 
     def set_email(self, body: Any) -> Any:
-        """Call the set email endpoint and return its response."""
-        return self._p("/frontend/set-email/", body)
+        return self._p(endpoints.SET_EMAIL, body)
 
     def set_mobile(self, body: Any) -> Any:
-        """Call the set mobile endpoint and return its response."""
-        return self._p("/frontend/set-mobile/", body)
+        return self._p(endpoints.SET_MOBILE, body)
 
     def set_name(self, body: Any) -> Any:
-        """Call the set name endpoint and return its response."""
-        return self._p("/frontend/set-first-last-name/", body)
+        return self._p(endpoints.SET_NAME, body)
 
     def set_password(self, body: Any) -> Any:
         """DANGEROUS — never call against a live account from automation."""
-        return self._p("/frontend/set-new-pass/", body)
+        return self._p(endpoints.SET_PASSWORD, body)
 
     def set_flag(self, body: Any) -> Any:
-        """Call the set flag endpoint and return its response."""
-        return self._p("/frontend/set-user-flag/", body)
+        return self._p(endpoints.SET_USER_FLAG, body)
 
     def signature(self) -> Any:
-        """Call the signature endpoint and return its response."""
-        return self._g("/frontend/signature/")
+        return self._g(endpoints.SIGNATURE)
 
     def insurance(self) -> Any:
-        """Call the insurance endpoint and return its response."""
-        return self._g("/frontend/insurance/")
+        return self._g(endpoints.INSURANCE)
 
     def resend_activation_code(self, body: Any = None) -> Any:
-        """Call the resend activation code endpoint and return its response."""
-        return self._p("/frontend/resend-activation-code/", body)
+        return self._p(endpoints.RESEND_ACTIVATION_CODE, body)
+
+
+class AsyncUserAPI(_AsyncAPI):
+    """Async operations for user endpoints."""
+
+    async def status(self, *, account_id: str | None = None) -> Any:
+        return await self._g(endpoints.USER_STATUS, account_id=account_id)
+
+    async def details(self) -> Any:
+        return await self._g(endpoints.USER_DETAILS)
+
+    async def details_v4(self) -> Any:
+        return await self._g(endpoints.USER_DETAILS_V4)
+
+    async def flags(self) -> Any:
+        return await self._g(endpoints.USER_FLAGS)
+
+    async def tokens(self) -> Any:
+        return await self._p(endpoints.USER_TOKENS)
+
+    async def session_start(self) -> Any:
+        return await self._p(endpoints.SESSION_START)
+
+    async def logout(self) -> Any:
+        return await self._p(endpoints.LOGOUT)
+
+    async def acceptance(self) -> Any:
+        return await self._g(endpoints.USER_ACCEPTANCE)
+
+    async def owner_details(self) -> Any:
+        return await self._g(endpoints.OWNER_DETAILS)
+
+    async def set_email(self, body: Any) -> Any:
+        return await self._p(endpoints.SET_EMAIL, body)
+
+    async def set_mobile(self, body: Any) -> Any:
+        return await self._p(endpoints.SET_MOBILE, body)
+
+    async def set_name(self, body: Any) -> Any:
+        return await self._p(endpoints.SET_NAME, body)
+
+    async def set_password(self, body: Any) -> Any:
+        """DANGEROUS — never call against a live account from automation."""
+        return await self._p(endpoints.SET_PASSWORD, body)
+
+    async def set_flag(self, body: Any) -> Any:
+        return await self._p(endpoints.SET_USER_FLAG, body)
+
+    async def signature(self) -> Any:
+        return await self._g(endpoints.SIGNATURE)
+
+    async def insurance(self) -> Any:
+        return await self._g(endpoints.INSURANCE)
+
+    async def resend_activation_code(self, body: Any = None) -> Any:
+        return await self._p(endpoints.RESEND_ACTIVATION_CODE, body)
 
 
 class HomeAPI(_API):
-    """Operations for home endpoints.
-
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    """Operations for home endpoints."""
 
     def doses(self) -> Any:
-        """Call the doses endpoint and return its response."""
-        return self._g("/frontend/home-screen-doses/")
+        return self._g(endpoints.HOME_DOSES)
 
     def events(self) -> Any:
-        """Call the events endpoint and return its response."""
-        return self._g("/frontend/get-home-screen-events/")
+        return self._g(endpoints.HOME_EVENTS)
 
     def viewed_interactions(self) -> Any:
-        """Call the viewed interactions endpoint and return its response."""
-        return self._g("/frontend/viewed-home-screen-drug-interactions/")
+        return self._g(endpoints.HOME_VIEWED_INTERACTIONS)
+
+
+class AsyncHomeAPI(_AsyncAPI):
+    """Async operations for home endpoints."""
+
+    async def doses(self) -> Any:
+        return await self._g(endpoints.HOME_DOSES)
+
+    async def events(self) -> Any:
+        return await self._g(endpoints.HOME_EVENTS)
+
+    async def viewed_interactions(self) -> Any:
+        return await self._g(endpoints.HOME_VIEWED_INTERACTIONS)
 
 
 class DeviceAPI(_API):
-    """Operations for device endpoints.
-
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    """Operations for device endpoints."""
 
     def last_d2d_config(self) -> Any:
-        """Call the last d2d config endpoint and return its response."""
-        return self._g("/frontend/last-d2d-config/")
+        return self._g(endpoints.LAST_D2D_CONFIG)
 
     def check_offline(self) -> Any:
-        """Call the check offline endpoint and return its response."""
-        return self._g("/frontend/check-hero-offline/")
+        return self._g(endpoints.CHECK_HERO_OFFLINE)
 
     def check_app_version(self) -> Any:
-        """Call the check app version endpoint and return its response."""
-        return self._g("/frontend/check-app-version/", auth=False, account_id="")
+        return self._g(endpoints.CHECK_APP_VERSION, auth=False, account_id="")
 
     def set_d2d_config(self, body: Any) -> Any:
         """DANGEROUS without snapshot restore — can change live device config."""
-        return self._p("/frontend/set-d2d-config/", body)
+        return self._p(endpoints.SET_D2D_CONFIG, body)
 
     def set_app_based_dispense(self, body: Any) -> Any:
         """DANGEROUS — changes dispense behavior."""
-        return self._p("/frontend/set-app-based-dispense/", body)
+        return self._p(endpoints.SET_APP_BASED_DISPENSE, body)
 
     def pair_by_pin(self, body: Any) -> Any:
         """DANGEROUS — pairing mutation."""
-        return self._p("/frontend/pair-by-pin/", body)
+        return self._p(endpoints.PAIR_BY_PIN, body)
 
     def safe_pair_by_pin(self, body: Any) -> Any:
         """DANGEROUS — pairing mutation."""
-        return self._p("/frontend/safe-pair-by-pin/", body)
+        return self._p(endpoints.SAFE_PAIR_BY_PIN, body)
 
     def reconnect(self) -> Any:
-        """Call the reconnect endpoint and return its response."""
-        return self._p("/frontend/reconnect/")
+        return self._p(endpoints.RECONNECT)
 
     def init_data_transfer(self) -> Any:
-        """Call the init data transfer endpoint and return its response."""
-        return self._p("/frontend/init-data-transfer/")
+        return self._p(endpoints.INIT_DATA_TRANSFER)
 
     def fw_supported_features(self) -> Any:
-        """Call the fw supported features endpoint and return its response."""
-        return self._g("/frontend/fw-supported-features/")
+        return self._g(endpoints.FW_SUPPORTED_FEATURES)
 
     def unpaired_devices(self) -> Any:
-        """Call the unpaired devices endpoint and return its response."""
-        return self._g("/frontend/fre/v4/unpaired-devices/")
+        return self._g(endpoints.UNPAIRED_DEVICES)
 
     def device_status_check(self) -> Any:
-        """Call the device status check endpoint and return its response."""
-        return self._p("/frontend/fre/v4/device-status-check/")
+        return self._p(endpoints.DEVICE_STATUS_CHECK)
 
     def pairing_intent(self) -> Any:
-        """Call the pairing intent endpoint and return its response."""
-        return self._p("/frontend/fre/v4/pairing-intent/")
+        return self._p(endpoints.PAIRING_INTENT)
 
     def fre_pairing_intent(self) -> Any:
-        """Call the fre pairing intent endpoint and return its response."""
-        return self._p("/frontend/fre/pairing-intent/")
+        return self._p(endpoints.FRE_PAIRING_INTENT)
 
     def device_user_relation(self) -> Any:
-        """Call the device user relation endpoint and return its response."""
-        return self._p("/frontend/fre/v4/device-user-relation/")
+        return self._p(endpoints.DEVICE_USER_RELATION)
 
     def notification_response(self, body: Any = None) -> Any:
-        """Call the notification response endpoint and return its response."""
-        return self._p("/frontend/notification-response/", body)
+        return self._p(endpoints.NOTIFICATION_RESPONSE, body)
+
+
+class AsyncDeviceAPI(_AsyncAPI):
+    """Async operations for device endpoints."""
+
+    async def last_d2d_config(self) -> Any:
+        return await self._g(endpoints.LAST_D2D_CONFIG)
+
+    async def check_offline(self) -> Any:
+        return await self._g(endpoints.CHECK_HERO_OFFLINE)
+
+    async def check_app_version(self) -> Any:
+        return await self._g(endpoints.CHECK_APP_VERSION, auth=False, account_id="")
+
+    async def set_d2d_config(self, body: Any) -> Any:
+        """DANGEROUS without snapshot restore — can change live device config."""
+        return await self._p(endpoints.SET_D2D_CONFIG, body)
+
+    async def set_app_based_dispense(self, body: Any) -> Any:
+        """DANGEROUS — changes dispense behavior."""
+        return await self._p(endpoints.SET_APP_BASED_DISPENSE, body)
+
+    async def pair_by_pin(self, body: Any) -> Any:
+        """DANGEROUS — pairing mutation."""
+        return await self._p(endpoints.PAIR_BY_PIN, body)
+
+    async def safe_pair_by_pin(self, body: Any) -> Any:
+        """DANGEROUS — pairing mutation."""
+        return await self._p(endpoints.SAFE_PAIR_BY_PIN, body)
+
+    async def reconnect(self) -> Any:
+        return await self._p(endpoints.RECONNECT)
+
+    async def init_data_transfer(self) -> Any:
+        return await self._p(endpoints.INIT_DATA_TRANSFER)
+
+    async def fw_supported_features(self) -> Any:
+        return await self._g(endpoints.FW_SUPPORTED_FEATURES)
+
+    async def unpaired_devices(self) -> Any:
+        return await self._g(endpoints.UNPAIRED_DEVICES)
+
+    async def device_status_check(self) -> Any:
+        return await self._p(endpoints.DEVICE_STATUS_CHECK)
+
+    async def pairing_intent(self) -> Any:
+        return await self._p(endpoints.PAIRING_INTENT)
+
+    async def fre_pairing_intent(self) -> Any:
+        return await self._p(endpoints.FRE_PAIRING_INTENT)
+
+    async def device_user_relation(self) -> Any:
+        return await self._p(endpoints.DEVICE_USER_RELATION)
+
+    async def notification_response(self, body: Any = None) -> Any:
+        return await self._p(endpoints.NOTIFICATION_RESPONSE, body)
 
 
 class MedicationAPI(_API):
-    """Operations for medication endpoints.
-
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    """Operations for medication endpoints."""
 
     def config_current(self) -> Any:
-        """Call the config current endpoint and return its response."""
-        return self._g("/frontend/user-config-current/")
+        return self._g(endpoints.USER_CONFIG_CURRENT)
 
     def config_unfinished(self) -> Any:
-        """Call the config unfinished endpoint and return its response."""
-        return self._g("/frontend/user-config-get-unfinished/")
+        return self._g(endpoints.USER_CONFIG_UNFINISHED)
 
     def add_pill(self, body: Any) -> Any:
-        """Prefer unfinished draft only; do not activate without restore proof."""
-        return self._p("/frontend/user-config-add-pill/", body)
+        return self._p(endpoints.USER_CONFIG_ADD_PILL, body)
 
     def activate(self, body: Any = None) -> Any:
         """DANGEROUS — applies unfinished config to live slots."""
-        return self._p("/frontend/user-config-activate/", body)
+        return self._p(endpoints.USER_CONFIG_ACTIVATE, body)
 
     def d2d_pill(self) -> Any:
-        """Call the d2d pill endpoint and return its response."""
-        return self._p("/frontend/user-config-d2d-pill/")
+        return self._p(endpoints.USER_CONFIG_D2D_PILL)
 
     def d2d_pin(self, body: Any = None) -> Any:
-        """Call the d2d pin endpoint and return its response."""
-        return self._p("/frontend/user-config-d2d-pin/", body)
+        return self._p(endpoints.USER_CONFIG_D2D_PIN, body)
 
     def pill_stats(self) -> Any:
-        """Call the pill stats endpoint and return its response."""
-        return self._p("/frontend/pill-stats/")
+        return self._p(endpoints.PILL_STATS)
 
     def pills_by_schedules(self) -> Any:
-        """Call the pills by schedules endpoint and return its response."""
-        return self._g("/frontend/pills-by-schedules/")
+        return self._g(endpoints.PILLS_BY_SCHEDULES)
 
     def taken_slots(self) -> Any:
-        """Call the taken slots endpoint and return its response."""
-        return self._g("/frontend/get-taken-slots/")
+        return self._g(endpoints.TAKEN_SLOTS)
 
     def pills_for_refill(self) -> Any:
-        """Call the pills for refill endpoint and return its response."""
-        return self._g("/frontend/get-pills-for-refill-from-config/")
+        return self._g(endpoints.PILLS_FOR_REFILL)
 
     def pill_images_edit(self, body: Any = None) -> Any:
-        """Call the pill images edit endpoint and return its response."""
-        return self._p("/frontend/pill-images-edit/", body)
+        return self._p(endpoints.PILL_IMAGES_EDIT, body)
 
     def set_parental_lock(self, body: Any) -> Any:
-        """Call the set parental lock endpoint and return its response."""
-        return self._p("/frontend/user-config-set-parental-lock/", body)
+        return self._p(endpoints.SET_PARENTAL_LOCK, body)
 
     def pill_properties_read(self) -> Any:
-        """Call the pill properties read endpoint and return its response."""
-        return self._g("/frontend/pill-properties-read/")
+        return self._g(endpoints.PILL_PROPERTIES_READ)
 
     def pill_remaining_days(self) -> Any:
-        """Call the pill remaining days endpoint and return its response."""
-        return self._g("/frontend/pill-properties-read/pill-remaining-days/")
+        return self._g(endpoints.PILL_REMAINING_DAYS)
 
     def pill_set_properties(self, body: Any) -> Any:
-        """Call the pill set properties endpoint and return its response."""
-        return self._p("/frontend/pill-set-properties/", body)
+        return self._p(endpoints.PILL_SET_PROPERTIES, body)
 
     def share_med_list_pdf(self) -> Any:
-        """Call the share med list pdf endpoint and return its response."""
-        return self._g("/frontend/share-med-list-pdf-lib/")
+        return self._g(endpoints.SHARE_MED_LIST_PDF)
 
     def pill_slots_out_to_in(self, body: Any = None) -> Any:
-        """Call the pill slots out to in endpoint and return its response."""
-        return self._p("/frontend/fre/v4/pill-slots/out-to-in/", body)
+        return self._p(endpoints.PILL_SLOTS_OUT_TO_IN, body)
 
     def pill_slots_in_to_out(self, body: Any = None) -> Any:
-        """Call the pill slots in to out endpoint and return its response."""
-        return self._p("/frontend/fre/v4/pill-slots/in-to-out/", body)
+        return self._p(endpoints.PILL_SLOTS_IN_TO_OUT, body)
+
+
+class AsyncMedicationAPI(_AsyncAPI):
+    """Async operations for medication endpoints."""
+
+    async def config_current(self) -> Any:
+        return await self._g(endpoints.USER_CONFIG_CURRENT)
+
+    async def config_unfinished(self) -> Any:
+        return await self._g(endpoints.USER_CONFIG_UNFINISHED)
+
+    async def add_pill(self, body: Any) -> Any:
+        return await self._p(endpoints.USER_CONFIG_ADD_PILL, body)
+
+    async def activate(self, body: Any = None) -> Any:
+        """DANGEROUS — applies unfinished config to live slots."""
+        return await self._p(endpoints.USER_CONFIG_ACTIVATE, body)
+
+    async def d2d_pill(self) -> Any:
+        return await self._p(endpoints.USER_CONFIG_D2D_PILL)
+
+    async def d2d_pin(self, body: Any = None) -> Any:
+        return await self._p(endpoints.USER_CONFIG_D2D_PIN, body)
+
+    async def pill_stats(self) -> Any:
+        return await self._p(endpoints.PILL_STATS)
+
+    async def pills_by_schedules(self) -> Any:
+        return await self._g(endpoints.PILLS_BY_SCHEDULES)
+
+    async def taken_slots(self) -> Any:
+        return await self._g(endpoints.TAKEN_SLOTS)
+
+    async def pills_for_refill(self) -> Any:
+        return await self._g(endpoints.PILLS_FOR_REFILL)
+
+    async def pill_images_edit(self, body: Any = None) -> Any:
+        return await self._p(endpoints.PILL_IMAGES_EDIT, body)
+
+    async def set_parental_lock(self, body: Any) -> Any:
+        return await self._p(endpoints.SET_PARENTAL_LOCK, body)
+
+    async def pill_properties_read(self) -> Any:
+        return await self._g(endpoints.PILL_PROPERTIES_READ)
+
+    async def pill_remaining_days(self) -> Any:
+        return await self._g(endpoints.PILL_REMAINING_DAYS)
+
+    async def pill_set_properties(self, body: Any) -> Any:
+        return await self._p(endpoints.PILL_SET_PROPERTIES, body)
+
+    async def share_med_list_pdf(self) -> Any:
+        return await self._g(endpoints.SHARE_MED_LIST_PDF)
+
+    async def pill_slots_out_to_in(self, body: Any = None) -> Any:
+        return await self._p(endpoints.PILL_SLOTS_OUT_TO_IN, body)
+
+    async def pill_slots_in_to_out(self, body: Any = None) -> Any:
+        return await self._p(endpoints.PILL_SLOTS_IN_TO_OUT, body)
 
 
 class ScheduleAPI(_API):
-    """Operations for schedule endpoints.
-
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    """Operations for schedule endpoints."""
 
     def d2d_schedule(self, body: Any = None) -> Any:
-        # Live probe: bare GET/POST both 405 — body/params required by app.
-        """Call the d2d schedule endpoint and return its response."""
-        return self._p("/frontend/user-config-d2d-schedule/", body if body is not None else {})
+        return self._p(endpoints.USER_CONFIG_D2D_SCHEDULE, body if body is not None else {})
 
     def single_d2d_schedule(self, body: Any = None) -> Any:
-        """Call the single d2d schedule endpoint and return its response."""
-        return self._p(
-            "/frontend/user-config-single-d2d-schedule/", body if body is not None else {}
-        )
+        return self._p(endpoints.USER_CONFIG_SINGLE_D2D_SCHEDULE, body if body is not None else {})
 
     def safe_modify_schedule_time(self, body: Any) -> Any:
-        """PATCH body: ``old_time``, ``new_time``, ``dow`` (comma string).
-
-        Live-confirmed. Reversible by swapping old/new. May return
-        ``pending_structural_changes_exist`` until prior change settles —
-        wait briefly and retry restore.
-        """
-        return self._patch("/frontend/user-config-d2d-safe-modify-schedule-time/", body)
+        return self._patch(endpoints.SAFE_MODIFY_SCHEDULE_TIME, body)
 
     def modify_schedule_time(self, body: Any) -> Any:
-        """Prefer safe_modify_schedule_time when available."""
-        return self._patch("/frontend/user-config-d2d-modify-schedule-time/", body)
+        return self._patch(endpoints.MODIFY_SCHEDULE_TIME, body)
 
     def vacation_get(self) -> Any:
-        """Call the vacation get endpoint and return its response."""
-        return self._g("/frontend/vacation-get-config/")
+        return self._g(endpoints.VACATION_GET_CONFIG)
 
     def vacation_set(self, body: Any) -> Any:
         """DANGEROUS — can alter real dosing windows."""
-        return self._p("/frontend/vacation-set-config/", body)
+        return self._p(endpoints.VACATION_SET_CONFIG, body)
 
     def vacation_timezone(self, body: Any) -> Any:
-        """Call the vacation timezone endpoint and return its response."""
-        return self._p("/frontend/vacation-set-timezone/", body)
+        return self._p(endpoints.VACATION_SET_TIMEZONE, body)
 
     def vacation_download(self) -> Any:
-        """Call the vacation download endpoint and return its response."""
-        return self._g("/frontend/vacation-download-schedules/")
+        return self._g(endpoints.VACATION_DOWNLOAD_SCHEDULES)
 
     def set_adherence(self, body: Any) -> Any:
         """DANGEROUS — marks adherence on real doses."""
-        return self._p("/frontend/set-adherence/", body)
+        return self._p(endpoints.SET_ADHERENCE, body)
 
     def report_adherence(self, body: Any) -> Any:
         """DANGEROUS — marks adherence on real doses."""
-        return self._p("/frontend/report-adherence/", body)
+        return self._p(endpoints.REPORT_ADHERENCE, body)
 
     def report_multiple_adherence(self, body: Any) -> Any:
         """DANGEROUS — marks adherence on real doses."""
-        return self._p("/frontend/report-multiple-adherence/", body)
+        return self._p(endpoints.REPORT_MULTIPLE_ADHERENCE, body)
+
+
+class AsyncScheduleAPI(_AsyncAPI):
+    """Async operations for schedule endpoints."""
+
+    async def d2d_schedule(self, body: Any = None) -> Any:
+        return await self._p(endpoints.USER_CONFIG_D2D_SCHEDULE, body if body is not None else {})
+
+    async def single_d2d_schedule(self, body: Any = None) -> Any:
+        return await self._p(
+            endpoints.USER_CONFIG_SINGLE_D2D_SCHEDULE, body if body is not None else {}
+        )
+
+    async def safe_modify_schedule_time(self, body: Any) -> Any:
+        return await self._patch(endpoints.SAFE_MODIFY_SCHEDULE_TIME, body)
+
+    async def modify_schedule_time(self, body: Any) -> Any:
+        return await self._patch(endpoints.MODIFY_SCHEDULE_TIME, body)
+
+    async def vacation_get(self) -> Any:
+        return await self._g(endpoints.VACATION_GET_CONFIG)
+
+    async def vacation_set(self, body: Any) -> Any:
+        """DANGEROUS — can alter real dosing windows."""
+        return await self._p(endpoints.VACATION_SET_CONFIG, body)
+
+    async def vacation_timezone(self, body: Any) -> Any:
+        return await self._p(endpoints.VACATION_SET_TIMEZONE, body)
+
+    async def vacation_download(self) -> Any:
+        return await self._g(endpoints.VACATION_DOWNLOAD_SCHEDULES)
+
+    async def set_adherence(self, body: Any) -> Any:
+        """DANGEROUS — marks adherence on real doses."""
+        return await self._p(endpoints.SET_ADHERENCE, body)
+
+    async def report_adherence(self, body: Any) -> Any:
+        """DANGEROUS — marks adherence on real doses."""
+        return await self._p(endpoints.REPORT_ADHERENCE, body)
+
+    async def report_multiple_adherence(self, body: Any) -> Any:
+        """DANGEROUS — marks adherence on real doses."""
+        return await self._p(endpoints.REPORT_MULTIPLE_ADHERENCE, body)
 
 
 class CaregiverAPI(_API):
-    """Operations for caregiver endpoints.
-
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    """Operations for caregiver endpoints."""
 
     def patient_list(self) -> Any:
-        """Call the patient list endpoint and return its response."""
-        return self._g("/frontend/caregiver-patient-list/")
+        return self._g(endpoints.CAREGIVER_PATIENT_LIST)
 
     def get_caregivers(self) -> Any:
-        """Call the get caregivers endpoint and return its response."""
-        return self._g("/frontend/get-caregivers/")
+        return self._g(endpoints.GET_CAREGIVERS)
 
     def invite(self, body: Any) -> Any:
         """DANGEROUS — sends invites."""
-        return self._p("/frontend/invite-caregiver/", body)
+        return self._p(endpoints.INVITE_CAREGIVER, body)
 
     def invite_many(self, body: Any) -> Any:
         """DANGEROUS — sends invites."""
-        return self._p("/frontend/invite-caregivers/", body)
+        return self._p(endpoints.INVITE_CAREGIVERS, body)
 
     def invite_owner(self, body: Any) -> Any:
         """DANGEROUS — sends invites."""
-        return self._p("/frontend/invite-owner/", body)
+        return self._p(endpoints.INVITE_OWNER, body)
 
     def switch_to_admin(self, body: Any = None) -> Any:
-        """Call the switch to admin endpoint and return its response."""
-        return self._p("/frontend/switch-to-admin-caregiver/", body)
+        return self._p(endpoints.SWITCH_TO_ADMIN, body)
 
     def relationships(self) -> Any:
-        """Call the relationships endpoint and return its response."""
-        return self._g("/frontend/fre/user-relationships/")
+        return self._g(endpoints.USER_RELATIONSHIPS)
 
     def resend_health_connect_invite(self, body: Any = None) -> Any:
-        """Call the resend health connect invite endpoint and return its response."""
-        return self._p("/frontend/resend-health-connect-invite/", body)
+        return self._p(endpoints.RESEND_HEALTH_CONNECT_INVITE, body)
+
+
+class AsyncCaregiverAPI(_AsyncAPI):
+    """Async operations for caregiver endpoints."""
+
+    async def patient_list(self) -> Any:
+        return await self._g(endpoints.CAREGIVER_PATIENT_LIST)
+
+    async def get_caregivers(self) -> Any:
+        return await self._g(endpoints.GET_CAREGIVERS)
+
+    async def invite(self, body: Any) -> Any:
+        """DANGEROUS — sends invites."""
+        return await self._p(endpoints.INVITE_CAREGIVER, body)
+
+    async def invite_many(self, body: Any) -> Any:
+        """DANGEROUS — sends invites."""
+        return await self._p(endpoints.INVITE_CAREGIVERS, body)
+
+    async def invite_owner(self, body: Any) -> Any:
+        """DANGEROUS — sends invites."""
+        return await self._p(endpoints.INVITE_OWNER, body)
+
+    async def switch_to_admin(self, body: Any = None) -> Any:
+        return await self._p(endpoints.SWITCH_TO_ADMIN, body)
+
+    async def relationships(self) -> Any:
+        return await self._g(endpoints.USER_RELATIONSHIPS)
+
+    async def resend_health_connect_invite(self, body: Any = None) -> Any:
+        return await self._p(endpoints.RESEND_HEALTH_CONNECT_INVITE, body)
 
 
 class InsightsAPI(_API):
-    """Operations for insights endpoints.
-
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    """Operations for insights endpoints."""
 
     def milestones(self) -> Any:
-        """Call the milestones endpoint and return its response."""
-        return self._g("/frontend/insights/milestones-list/")
+        return self._g(endpoints.INSIGHTS_MILESTONES)
 
     def insights_list(self, *, date: str, period: str = "weekly") -> Any:
-        """Call the insights list endpoint and return its response."""
-        return self._g(
-            "/frontend/insights/insights-list/",
-            params={"date": date, "period": period},
-        )
+        return self._g(endpoints.INSIGHTS_LIST, params={"date": date, "period": period})
 
     def report_useful(self, body: Any) -> Any:
-        """Call the report useful endpoint and return its response."""
-        return self._p("/frontend/insights/report-useful/", body)
+        return self._p(endpoints.INSIGHTS_REPORT_USEFUL, body)
 
     def journal(self) -> Any:
-        """Call the journal endpoint and return its response."""
-        return self._g("/frontend/journal/")
+        return self._g(endpoints.JOURNAL)
 
     def journal_preference(self) -> Any:
-        """Call the journal preference endpoint and return its response."""
-        return self._g("/frontend/journal-preference/")
+        return self._g(endpoints.JOURNAL_PREFERENCE)
 
     def stats(self, *, date: str, view: str = "overview", mode: str = "weekly") -> Any:
-        """Call the stats endpoint and return its response."""
-        return self._g(
-            "/frontend/stats/",
-            params={"date": date, "view": view, "mode": mode},
-        )
+        return self._g(endpoints.STATS, params={"date": date, "view": view, "mode": mode})
 
     def survey(self) -> Any:
-        """Call the survey endpoint and return its response."""
-        return self._g("/frontend/survey/")
+        return self._g(endpoints.SURVEY)
 
     def referral_count(self) -> Any:
-        """Call the referral count endpoint and return its response."""
-        return self._g("/frontend/referral-count/")
+        return self._g(endpoints.REFERRAL_COUNT)
 
     def teammate_nudge(self) -> Any:
-        """Call the teammate nudge endpoint and return its response."""
-        return self._g("/frontend/about/teammate-nudge-blockpages/")
+        return self._g(endpoints.TEAMMATE_NUDGE)
+
+
+class AsyncInsightsAPI(_AsyncAPI):
+    """Async operations for insights endpoints."""
+
+    async def milestones(self) -> Any:
+        return await self._g(endpoints.INSIGHTS_MILESTONES)
+
+    async def insights_list(self, *, date: str, period: str = "weekly") -> Any:
+        return await self._g(endpoints.INSIGHTS_LIST, params={"date": date, "period": period})
+
+    async def report_useful(self, body: Any) -> Any:
+        return await self._p(endpoints.INSIGHTS_REPORT_USEFUL, body)
+
+    async def journal(self) -> Any:
+        return await self._g(endpoints.JOURNAL)
+
+    async def journal_preference(self) -> Any:
+        return await self._g(endpoints.JOURNAL_PREFERENCE)
+
+    async def stats(self, *, date: str, view: str = "overview", mode: str = "weekly") -> Any:
+        return await self._g(endpoints.STATS, params={"date": date, "view": view, "mode": mode})
+
+    async def survey(self) -> Any:
+        return await self._g(endpoints.SURVEY)
+
+    async def referral_count(self) -> Any:
+        return await self._g(endpoints.REFERRAL_COUNT)
+
+    async def teammate_nudge(self) -> Any:
+        return await self._g(endpoints.TEAMMATE_NUDGE)
 
 
 class SettingsAPI(_API):
-    """Operations for settings endpoints.
-
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    """Operations for settings endpoints."""
 
     def safety_read(self) -> Any:
-        """Call the safety read endpoint and return its response."""
-        return self._g("/frontend/safety-settings-read/")
+        return self._g(endpoints.SAFETY_READ)
 
     def safety_set(self, body: Any) -> Any:
-        """Call the safety set endpoint and return its response."""
-        return self._p("/frontend/safety-settings-set/", body)
+        return self._p(endpoints.SAFETY_SET, body)
 
     def notification_prefs(self) -> Any:
-        """Call the notification prefs endpoint and return its response."""
-        return self._g("/frontend/get-notification-prefs/")
+        return self._g(endpoints.NOTIFICATION_PREFS)
 
     def set_hero_alert_prefs(self, body: Any) -> Any:
-        """Call the set hero alert prefs endpoint and return its response."""
-        return self._p("/frontend/set-hero-alert-prefs/", body)
+        return self._p(endpoints.SET_HERO_ALERT_PREFS, body)
 
     def owner_push_prefs(self) -> Any:
-        """Call the owner push prefs endpoint and return its response."""
-        return self._g("/frontend/owner-push-notification-preferences/")
+        return self._g(endpoints.OWNER_PUSH_PREFS)
 
     def set_refill_prompt(self, body: Any) -> Any:
-        """Call the set refill prompt endpoint and return its response."""
-        return self._p("/frontend/set-refill-prompt/", body)
+        return self._p(endpoints.SET_REFILL_PROMPT, body)
 
     def set_15_min_alert_channel(self, body: Any) -> Any:
-        """Call the set 15 min alert channel endpoint and return its response."""
-        return self._p("/frontend/set-15-mins-alert-channel/", body)
+        return self._p(endpoints.SET_15_MIN_ALERT_CHANNEL, body)
 
     def register_endpoint(self, body: Any) -> Any:
-        """Call the register endpoint endpoint and return its response."""
-        return self._p("/frontend/register-endpoint/", body)
+        return self._p(endpoints.REGISTER_ENDPOINT, body)
 
     def unregister_endpoints(self, body: Any = None) -> Any:
-        """Call the unregister endpoints endpoint and return its response."""
-        return self._p("/frontend/unregister-endpoints/", body)
+        return self._p(endpoints.UNREGISTER_ENDPOINTS, body)
 
     def intercom_hash(self) -> Any:
-        """Call the intercom hash endpoint and return its response."""
-        return self._g("/frontend/intercom/hash/")
+        return self._g(endpoints.INTERCOM_HASH)
 
     def intercom_ticket(self, body: Any) -> Any:
-        """Call the intercom ticket endpoint and return its response."""
-        return self._p("/frontend/intercom/create-ticket/", body)
+        return self._p(endpoints.INTERCOM_CREATE_TICKET, body)
 
     def select_provider(self, body: Any = None) -> Any:
-        """Call the select provider endpoint and return its response."""
-        return self._p("/frontend/select-provider/changet/", body)
+        return self._p(endpoints.SELECT_PROVIDER, body)
+
+
+class AsyncSettingsAPI(_AsyncAPI):
+    """Async operations for settings endpoints."""
+
+    async def safety_read(self) -> Any:
+        return await self._g(endpoints.SAFETY_READ)
+
+    async def safety_set(self, body: Any) -> Any:
+        return await self._p(endpoints.SAFETY_SET, body)
+
+    async def notification_prefs(self) -> Any:
+        return await self._g(endpoints.NOTIFICATION_PREFS)
+
+    async def set_hero_alert_prefs(self, body: Any) -> Any:
+        return await self._p(endpoints.SET_HERO_ALERT_PREFS, body)
+
+    async def owner_push_prefs(self) -> Any:
+        return await self._g(endpoints.OWNER_PUSH_PREFS)
+
+    async def set_refill_prompt(self, body: Any) -> Any:
+        return await self._p(endpoints.SET_REFILL_PROMPT, body)
+
+    async def set_15_min_alert_channel(self, body: Any) -> Any:
+        return await self._p(endpoints.SET_15_MIN_ALERT_CHANNEL, body)
+
+    async def register_endpoint(self, body: Any) -> Any:
+        return await self._p(endpoints.REGISTER_ENDPOINT, body)
+
+    async def unregister_endpoints(self, body: Any = None) -> Any:
+        return await self._p(endpoints.UNREGISTER_ENDPOINTS, body)
+
+    async def intercom_hash(self) -> Any:
+        return await self._g(endpoints.INTERCOM_HASH)
+
+    async def intercom_ticket(self, body: Any) -> Any:
+        return await self._p(endpoints.INTERCOM_CREATE_TICKET, body)
+
+    async def select_provider(self, body: Any = None) -> Any:
+        return await self._p(endpoints.SELECT_PROVIDER, body)
 
 
 class OnboardingAPI(_API):
-    """Operations for onboarding endpoints.
-
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    """Operations for onboarding endpoints."""
 
     def register(self, body: Any) -> Any:
-        """Call the register endpoint and return its response."""
-        return self._p("/frontend/register/", body)
+        return self._p(endpoints.REGISTER, body)
 
     def check_email_exists(self, body: Any) -> Any:
-        """Call the check email exists endpoint and return its response."""
-        return self._p("/frontend/fre/check-email-exists/", body)
+        return self._p(endpoints.FRE_CHECK_EMAIL, body)
 
     def confirm_email(self, body: Any) -> Any:
-        """Call the confirm email endpoint and return its response."""
-        return self._p("/frontend/fre/confirm-email/", body)
+        return self._p(endpoints.FRE_CONFIRM_EMAIL, body)
 
     def send_confirmation_email(self, body: Any) -> Any:
-        """Call the send confirmation email endpoint and return its response."""
-        return self._p("/frontend/fre/send-confirmation-email/", body)
+        return self._p(endpoints.FRE_SEND_CONFIRMATION_EMAIL, body)
 
     def check_membership_and_pair(self) -> Any:
-        """Call the check membership and pair endpoint and return its response."""
-        return self._p("/frontend/fre/check-membership-and-pair/")
+        return self._p(endpoints.FRE_CHECK_MEMBERSHIP_AND_PAIR)
 
     def check_primary_user_details(self) -> Any:
-        """Call the check primary user details endpoint and return its response."""
-        return self._p("/frontend/fre/check-primary-user-details/")
+        return self._p(endpoints.FRE_CHECK_PRIMARY_USER_DETAILS)
 
     def pending_setup_actions(self) -> Any:
-        """Call the pending setup actions endpoint and return its response."""
-        return self._g("/frontend/fre/pending-setup-actions/")
+        return self._g(endpoints.FRE_PENDING_SETUP_ACTIONS)
 
     def pending_setup_actions_v4(self) -> Any:
-        """Call the pending setup actions v4 endpoint and return its response."""
-        return self._g("/frontend/fre/v4/pending-setup-actions/")
+        return self._g(endpoints.FRE_V4_PENDING_SETUP_ACTIONS)
 
     def change_email_and_resend(self, body: Any) -> Any:
-        """Call the change email and resend endpoint and return its response."""
-        return self._p("/frontend/fre/change-email-and-resend-activation/", body)
+        return self._p(endpoints.FRE_CHANGE_EMAIL_RESEND, body)
 
     def change_primary_user_invitation_email(self, body: Any) -> Any:
-        """Call the change primary user invitation email endpoint and return its response."""
-        return self._p("/frontend/fre/change-primary-user-invitation-email/", body)
+        return self._p(endpoints.FRE_CHANGE_PRIMARY_INVITE_EMAIL, body)
 
     def register_as_admin_caregiver(self, body: Any) -> Any:
-        """Call the register as admin caregiver endpoint and return its response."""
-        return self._p("/frontend/fre/register-as-admin-caregiver/", body)
+        return self._p(endpoints.FRE_REGISTER_ADMIN_CAREGIVER, body)
 
     def register_as_invited_caregiver(self, body: Any) -> Any:
-        """Call the register as invited caregiver endpoint and return its response."""
-        return self._p("/frontend/fre/register-as-invited-caregiver/", body)
+        return self._p(endpoints.FRE_REGISTER_INVITED_CAREGIVER, body)
 
     def register_as_invited_primary_user(self, body: Any) -> Any:
-        """Call the register as invited primary user endpoint and return its response."""
-        return self._p("/frontend/fre/register-as-invited-primary-user/", body)
+        return self._p(endpoints.FRE_REGISTER_INVITED_PRIMARY, body)
 
     def register_as_primary_user(self, body: Any) -> Any:
-        """Call the register as primary user endpoint and return its response."""
-        return self._p("/frontend/fre/register-as-primary-user/", body)
+        return self._p(endpoints.FRE_REGISTER_PRIMARY, body)
 
     def pill_acceptance_recommendation(self) -> Any:
-        """Call the pill acceptance recommendation endpoint and return its response."""
-        return self._g("/frontend/fre/pill-acceptance-recommendation/")
+        return self._g(endpoints.FRE_PILL_ACCEPTANCE_REC)
 
     def setup_for_myself(self) -> Any:
-        """Call the setup for myself endpoint and return its response."""
-        return self._p("/frontend/setup-new-hero/for-myself/")
+        return self._p(endpoints.SETUP_NEW_HERO_FOR_MYSELF)
 
     def setup_for_loved_one(self) -> Any:
-        """Call the setup for loved one endpoint and return its response."""
-        return self._p("/frontend/setup-new-hero/for-loved-one/")
+        return self._p(endpoints.SETUP_NEW_HERO_FOR_LOVED_ONE)
 
     def setup_pairing_intent(self) -> Any:
-        """Call the setup pairing intent endpoint and return its response."""
-        return self._p("/frontend/setup-new-hero/pairing-intent/")
+        return self._p(endpoints.SETUP_NEW_HERO_PAIRING_INTENT)
 
     def setup_as_other_primary_user(self, body: Any = None) -> Any:
-        """Call the setup as other primary user endpoint and return its response."""
-        return self._p("/frontend/primary-user/setup-as-other-primary-user/", body)
+        return self._p(endpoints.SETUP_AS_OTHER_PRIMARY, body)
 
     def fre_v4_create_users(self, body: Any) -> Any:
-        """Call the fre v4 create users endpoint and return its response."""
-        return self._p("/frontend/fre/v4/onboarding/create-users/", body)
+        return self._p(endpoints.FRE_V4_CREATE_USERS, body)
 
     def fre_v4_create_fre_config(self, body: Any = None) -> Any:
-        """Call the fre v4 create fre config endpoint and return its response."""
-        return self._p("/frontend/fre/v4/onboarding/create-fre-config/", body)
+        return self._p(endpoints.FRE_V4_CREATE_FRE_CONFIG, body)
 
     def fre_v4_verification_email_send(self, body: Any = None) -> Any:
-        """Call the fre v4 verification email send endpoint and return its response."""
-        return self._p("/frontend/fre/v4/onboarding/verification-email-send/", body)
+        return self._p(endpoints.FRE_V4_VERIFICATION_EMAIL_SEND, body)
 
     def fre_v4_verification_email_verify(self, body: Any) -> Any:
-        """Call the fre v4 verification email verify endpoint and return its response."""
-        return self._p("/frontend/fre/v4/onboarding/verification-email-verify/", body)
+        return self._p(endpoints.FRE_V4_VERIFICATION_EMAIL_VERIFY, body)
 
     def fre_v4_confirm_email(self, body: Any) -> Any:
-        """Call the fre v4 confirm email endpoint and return its response."""
-        return self._p("/frontend/fre/v4/confirm-email/", body)
+        return self._p(endpoints.FRE_V4_CONFIRM_EMAIL, body)
 
     def fre_v4_send_confirmation_email(self, body: Any = None) -> Any:
-        """Call the fre v4 send confirmation email endpoint and return its response."""
-        return self._p("/frontend/fre/v4/send-confirmation-email/", body)
+        return self._p(endpoints.FRE_V4_SEND_CONFIRMATION_EMAIL, body)
 
     def fre_v4_check_email_confirmed(self) -> Any:
-        """Call the fre v4 check email confirmed endpoint and return its response."""
-        return self._g("/frontend/fre/v4/check-email-confirmed/")
+        return self._g(endpoints.FRE_V4_CHECK_EMAIL_CONFIRMED)
 
     def fre_v4_check_membership_registered(self) -> Any:
-        """Call the fre v4 check membership registered endpoint and return its response."""
-        return self._p("/frontend/fre/v4/check-membership-for-registered-user/")
+        return self._p(endpoints.FRE_V4_CHECK_MEMBERSHIP_REG)
 
     def fre_v4_check_membership_unregistered(self) -> Any:
-        """Call the fre v4 check membership unregistered endpoint and return its response."""
-        return self._p("/frontend/fre/v4/check-membership-for-unregistered-user/")
+        return self._p(endpoints.FRE_V4_CHECK_MEMBERSHIP_UNREG)
 
     def fre_v4_check_primary_user_email_exists(self, body: Any = None) -> Any:
-        """Call the fre v4 check primary user email exists endpoint and return its response."""
-        return self._p("/frontend/fre/v4/check-primary-user-email-exists/", body)
+        return self._p(endpoints.FRE_V4_CHECK_PRIMARY_EMAIL_EXISTS, body)
 
     def fre_v4_caregiver_add_primary_user(self, body: Any) -> Any:
-        """Call the fre v4 caregiver add primary user endpoint and return its response."""
-        return self._p("/frontend/fre/v4/caregiver/add-primary-user/", body)
+        return self._p(endpoints.FRE_V4_CAREGIVER_ADD_PRIMARY, body)
 
     def fre_v4_caregiver_register_as_admin(self, body: Any) -> Any:
-        """Call the fre v4 caregiver register as admin endpoint and return its response."""
-        return self._p("/frontend/fre/v4/caregiver/register-as-admin/", body)
+        return self._p(endpoints.FRE_V4_CAREGIVER_REGISTER_ADMIN, body)
 
     def fre_v4_primary_register_as_admin(self, body: Any) -> Any:
-        """Call the fre v4 primary register as admin endpoint and return its response."""
-        return self._p("/frontend/fre/v4/primary-user/register-as-admin/", body)
+        return self._p(endpoints.FRE_V4_PRIMARY_REGISTER_ADMIN, body)
 
     def fre_v4_primary_register_as_read_only(self, body: Any) -> Any:
-        """Call the fre v4 primary register as read only endpoint and return its response."""
-        return self._p("/frontend/fre/v4/primary-user/register-as-read-only/", body)
+        return self._p(endpoints.FRE_V4_PRIMARY_REGISTER_READ_ONLY, body)
+
+
+class AsyncOnboardingAPI(_AsyncAPI):
+    """Async operations for onboarding endpoints."""
+
+    async def register(self, body: Any) -> Any:
+        return await self._p(endpoints.REGISTER, body)
+
+    async def check_email_exists(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_CHECK_EMAIL, body)
+
+    async def confirm_email(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_CONFIRM_EMAIL, body)
+
+    async def send_confirmation_email(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_SEND_CONFIRMATION_EMAIL, body)
+
+    async def check_membership_and_pair(self) -> Any:
+        return await self._p(endpoints.FRE_CHECK_MEMBERSHIP_AND_PAIR)
+
+    async def check_primary_user_details(self) -> Any:
+        return await self._p(endpoints.FRE_CHECK_PRIMARY_USER_DETAILS)
+
+    async def pending_setup_actions(self) -> Any:
+        return await self._g(endpoints.FRE_PENDING_SETUP_ACTIONS)
+
+    async def pending_setup_actions_v4(self) -> Any:
+        return await self._g(endpoints.FRE_V4_PENDING_SETUP_ACTIONS)
+
+    async def change_email_and_resend(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_CHANGE_EMAIL_RESEND, body)
+
+    async def change_primary_user_invitation_email(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_CHANGE_PRIMARY_INVITE_EMAIL, body)
+
+    async def register_as_admin_caregiver(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_REGISTER_ADMIN_CAREGIVER, body)
+
+    async def register_as_invited_caregiver(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_REGISTER_INVITED_CAREGIVER, body)
+
+    async def register_as_invited_primary_user(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_REGISTER_INVITED_PRIMARY, body)
+
+    async def register_as_primary_user(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_REGISTER_PRIMARY, body)
+
+    async def pill_acceptance_recommendation(self) -> Any:
+        return await self._g(endpoints.FRE_PILL_ACCEPTANCE_REC)
+
+    async def setup_for_myself(self) -> Any:
+        return await self._p(endpoints.SETUP_NEW_HERO_FOR_MYSELF)
+
+    async def setup_for_loved_one(self) -> Any:
+        return await self._p(endpoints.SETUP_NEW_HERO_FOR_LOVED_ONE)
+
+    async def setup_pairing_intent(self) -> Any:
+        return await self._p(endpoints.SETUP_NEW_HERO_PAIRING_INTENT)
+
+    async def setup_as_other_primary_user(self, body: Any = None) -> Any:
+        return await self._p(endpoints.SETUP_AS_OTHER_PRIMARY, body)
+
+    async def fre_v4_create_users(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_V4_CREATE_USERS, body)
+
+    async def fre_v4_create_fre_config(self, body: Any = None) -> Any:
+        return await self._p(endpoints.FRE_V4_CREATE_FRE_CONFIG, body)
+
+    async def fre_v4_verification_email_send(self, body: Any = None) -> Any:
+        return await self._p(endpoints.FRE_V4_VERIFICATION_EMAIL_SEND, body)
+
+    async def fre_v4_verification_email_verify(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_V4_VERIFICATION_EMAIL_VERIFY, body)
+
+    async def fre_v4_confirm_email(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_V4_CONFIRM_EMAIL, body)
+
+    async def fre_v4_send_confirmation_email(self, body: Any = None) -> Any:
+        return await self._p(endpoints.FRE_V4_SEND_CONFIRMATION_EMAIL, body)
+
+    async def fre_v4_check_email_confirmed(self) -> Any:
+        return await self._g(endpoints.FRE_V4_CHECK_EMAIL_CONFIRMED)
+
+    async def fre_v4_check_membership_registered(self) -> Any:
+        return await self._p(endpoints.FRE_V4_CHECK_MEMBERSHIP_REG)
+
+    async def fre_v4_check_membership_unregistered(self) -> Any:
+        return await self._p(endpoints.FRE_V4_CHECK_MEMBERSHIP_UNREG)
+
+    async def fre_v4_check_primary_user_email_exists(self, body: Any = None) -> Any:
+        return await self._p(endpoints.FRE_V4_CHECK_PRIMARY_EMAIL_EXISTS, body)
+
+    async def fre_v4_caregiver_add_primary_user(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_V4_CAREGIVER_ADD_PRIMARY, body)
+
+    async def fre_v4_caregiver_register_as_admin(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_V4_CAREGIVER_REGISTER_ADMIN, body)
+
+    async def fre_v4_primary_register_as_admin(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_V4_PRIMARY_REGISTER_ADMIN, body)
+
+    async def fre_v4_primary_register_as_read_only(self, body: Any) -> Any:
+        return await self._p(endpoints.FRE_V4_PRIMARY_REGISTER_READ_ONLY, body)
 
 
 class RawAPI(_API):
-    """Operations for raw endpoints.
-
-    Service response schemas are not verified and may change. Mutating
-    operations can affect a live account or device.
-    """
+    """Raw endpoint call helper (sync)."""
 
     def call(
         self,
@@ -637,10 +918,31 @@ class RawAPI(_API):
         use_rtm: bool = False,
         params: dict[str, Any] | None = None,
     ) -> Any:
-        """Call the call endpoint and return its response."""
         base = self._c.rtm_url if use_rtm else self._c.api_url
         if method.upper() == "GET":
             return self._c.get_json(path, base=base, params=params)
         r = self._c.request(method.upper(), path, base=base, json=body, params=params)
         self._c._raise(r)
         return r.json() if r.content else None
+
+
+class AsyncRawAPI(_AsyncAPI):
+    """Raw endpoint call helper (async)."""
+
+    async def call(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        *,
+        use_rtm: bool = False,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
+        base = self._c.rtm_url if use_rtm else self._c.api_url
+        return await self._c.request_json(
+            method.upper(),
+            path,
+            base=base,
+            json_body=body if method.upper() != "GET" else None,
+            params=params,
+        )

@@ -44,9 +44,10 @@ def check_metadata(raw: str) -> str:
     assert SpecifierSet(metadata["Requires-Python"]) == SpecifierSet(">=3.12,<3.15")
     requirements = [Requirement(item) for item in metadata.get_all("Requires-Dist", [])]
     expected = {
+        "aiohttp": ">=3.14.0,<4",
         "filelock": ">=4.3.1,<5",
         "python-dotenv": ">=1.2.4,<2",
-        "httpx": ">=0.29.0,<1",
+        "httpx": ">=0.28.1,<1",
         "websockets": ">=17.4,<18",
     }
     runtime = [item for item in requirements if not item.marker or "extra" not in str(item.marker)]
@@ -127,11 +128,12 @@ def verify_install(artifact: Path, version: str, runtime_requirements: Path) -> 
         subprocess.run([str(python), "-m", "pip", "check"], cwd=root, env=env, check=True)
         smoke = """import importlib.resources, socket, herohealth
 from pathlib import Path
-from herohealth import HeroClient, HeroError, AuthError, RateLimitError, TokenSet, DispenseError, DispenseOutcomeUnknown, summarize
+from herohealth import AsyncHeroClient, HeroClient, HeroError, AuthError, RateLimitError, TokenSet, DispenseError, DispenseOutcomeUnknown, summarize
 assert herohealth.__version__ == EXPECTED_VERSION
 assert "site-packages" in herohealth.__file__
 assert importlib.resources.files("herohealth").joinpath("py.typed").is_file()
 assert issubclass(RateLimitError, AuthError) and issubclass(AuthError, HeroError)
+assert AsyncHeroClient is not None
 def deny(*args, **kwargs): raise AssertionError("unexpected network use")
 socket.socket.connect = deny
 socket.socket.connect_ex = deny

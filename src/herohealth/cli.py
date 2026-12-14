@@ -11,7 +11,7 @@ from herohealth import __version__
 
 from .auth import AuthError, RateLimitError, raise_if_rate_limited
 from .client import HeroClient
-from .dispense import DispenseError, DispenseOutcomeUnknown
+from .exceptions import DispenseError, DispenseJournalError, DispenseOutcomeUnknown
 from .util import summarize
 
 
@@ -61,6 +61,29 @@ def main(argv: list[str] | None = None) -> int:
         help="Actually send dispense_frontend_start (requires eligible time_to_take)",
     )
     disp.add_argument("--scheduled-datetime", default=None)
+
+    prn = sub.add_parser("dispense-as-needed", help="WebSocket as-needed (PRN) dispense")
+    prn.add_argument("hero_pill_id", help="Medication hero_pill_id")
+    prn.add_argument("--quantity", type=int, default=1, help="Number of pills (default: 1)")
+    prn.add_argument("--passcode", default=None, help="Optional dispense passcode if required")
+    prn.add_argument("--request-id", default=None, help="Idempotency request identifier")
+    prn.add_argument(
+        "--dry-run",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Stop after preflight, even with --confirm (default without --confirm)",
+    )
+    prn.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Actually send dispense_frontend_start after preflight verification",
+    )
+
+    ack = sub.add_parser(
+        "acknowledge-as-needed",
+        help="Acknowledge an unresolved as-needed dispense outcome after physical check",
+    )
+    ack.add_argument("--confirm", action="store_true", required=True)
 
     raw = sub.add_parser("raw", help="Call an arbitrary /frontend path")
     raw.add_argument("path")
@@ -153,9 +176,35 @@ def main(argv: list[str] | None = None) -> int:
             except DispenseOutcomeUnknown as e:
                 print(f"outcome_unknown: {e}", file=sys.stderr)
                 return 3
-            except DispenseError as e:
+            except (DispenseError, DispenseJournalError) as e:
                 print(f"dispense error: {e}", file=sys.stderr)
                 return 1
+        if args.cmd == "dispense-as-needed":
+            try:
+                dry = args.dry_run if args.dry_run is not None else not args.confirm
+                pill_id: str | int = (
+                    int(args.hero_pill_id) if args.hero_pill_id.isdigit() else args.hero_pill_id
+                )
+                result = client.dispense_as_needed(
+                    pill_id,
+                    args.quantity,
+                    request_id=args.request_id,
+                    passcode=args.passcode,
+                    dry_run=dry,
+                    confirm=args.confirm,
+                )
+                _print(result)
+                return 0 if result.get("success") else 1
+            except DispenseOutcomeUnknown as e:
+                print(f"outcome_unknown: {e}", file=sys.stderr)
+                return 3
+            except (DispenseError, DispenseJournalError) as e:
+                print(f"dispense error: {e}", file=sys.stderr)
+                return 1
+        if args.cmd == "acknowledge-as-needed":
+            acknowledged = client.acknowledge_as_needed_dispense()
+            _print({"acknowledged": acknowledged})
+            return 0
         if args.cmd == "raw":
             body = json.loads(args.body)
             if args.get:

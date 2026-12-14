@@ -7,22 +7,22 @@
 [![Typed](https://img.shields.io/badge/typing-PEP%20561-blue)](https://peps.python.org/pep-0561/)
 [![Status](https://img.shields.io/badge/status-alpha-orange)](https://pypi.org/project/herohealth/)
 
-An unofficial Python SDK and command-line interface for the Hero Health smart medication dispenser.
+An unofficial Python SDK and command-line interface for the Hero Health smart medication dispenser and HeroConnect cloud API.
 
-Access your HeroConnect account, retrieve medication schedules, inspect device information, and build your own integrations using Python.
+Access your HeroConnect account, retrieve medication configurations and scheduled doses, inspect device metadata, and integrate with automation platforms using synchronous (`HeroClient`) or native asynchronous (`AsyncHeroClient`) Python interfaces.
 
 **[PyPI](https://pypi.org/project/herohealth/)** · **[Source code](https://github.com/andrewtryder/py-herohealth)** · **[Changelog](https://github.com/andrewtryder/py-herohealth/blob/main/CHANGELOG.md)** · **[Report an issue](https://github.com/andrewtryder/py-herohealth/issues)**
 
 ## Features
 
-- **Authentication** — Sign in using your Hero account or existing OAuth tokens.
-- **Medication information** — Retrieve medication configurations and scheduled doses.
-- **Device information** — Inspect available device configuration data.
-- **Account information** — Access user status and available account information.
-- **Automatic token refresh** — Reuse cached credentials and refresh expired access tokens when possible.
-- **Command-line interface** — Access common functionality directly from your terminal.
-- **Python typing** — Includes type annotations and PEP 561 package metadata.
-- **Experimental API interfaces** — Explore additional observed HeroConnect endpoints.
+- **Sync & Native Async Clients** — `HeroClient` (`httpx`) for scripts/CLI and `AsyncHeroClient` (`aiohttp`) for asyncio applications and integrations.
+- **Authentication & Token Lifecycle** — PKCE OAuth login, coordinated token refresh, isolated auth cookies, and primary-account discovery fallback.
+- **Medication & Device Data** — Retrieve slot configurations, low-medication levels, vacation mode, device metadata/timezone, recurring schedules, and recent dose activity.
+- **Safety-Gated Dispensing** — Scheduled and as-needed (PRN) WebSocket dispensing with `dry_run=True` defaults, preflight validation, duplicate protection, and unknown-outcome holds.
+- **Pluggable Persistence** — Built-in file-backed and in-memory stores plus `SyncSessionStore` / `AsyncSessionStore` protocols for custom backends.
+- **HTTP Session Injection** — Pass caller-owned `httpx.Client` or `aiohttp.ClientSession` instances with explicit lifecycle ownership.
+- **Command-line Interface** — `herohealth` CLI for login, status, scheduled doses, device config, and guarded dispense preflight.
+- **Python Typing** — Full PEP 561 type annotations (`py.typed`) and `mypy` validation.
 
 ## Installation
 
@@ -34,7 +34,7 @@ pip install herohealth
 
 Requires Python 3.12, 3.13, or 3.14.
 
-For local development, create a virtual environment and install the package in editable mode:
+For local development:
 
 ```sh
 python3.13 -m venv .venv
@@ -44,240 +44,137 @@ python -m pip install -e '.[dev]'
 
 Copy [`.env.example`](https://github.com/andrewtryder/py-herohealth/blob/main/.env.example) when configuring credentials locally. Environment variables take precedence over `.env`.
 
-To upgrade an existing installation:
-
-```sh
-pip install --upgrade herohealth
-```
-
 ## Quick start
 
-### 1. Configure your credentials
-
-Create a `.env` file in your working directory (see [`.env.example`](https://github.com/andrewtryder/py-herohealth/blob/main/.env.example)):
-
-```dotenv
-HERO_EMAIL=your-email@example.com
-HERO_PASSWORD=your-password
-```
-
-Use your existing Hero account credentials.
-
-Alternatively, set these values as environment variables. Existing environment variables take precedence over values in `.env`.
-
-Never commit your `.env` file or share your credentials.
-
-### 2. Connect to your account
+### Synchronous client
 
 ```python
 from herohealth import HeroClient
 
 with HeroClient() as hero:
     hero.login()
-
-    status = hero.user.status()
-    print(status)
+    print(hero.user.status())
+    print(hero.home.doses())
+    print(hero.device.last_d2d_config())
 ```
 
-The client automatically caches authentication tokens and manages token refresh when possible.
-
-### 3. Retrieve medication information
+### Asynchronous client
 
 ```python
-from herohealth import HeroClient
+import asyncio
+from herohealth import AsyncHeroClient, AsyncFileSessionStore
+from pathlib import Path
 
-with HeroClient() as hero:
-    print(hero.home.doses())
-    print(hero.meds.config_current())
+async def main() -> None:
+    store = AsyncFileSessionStore(Path.home() / ".cache" / "herohealth" / "session.json")
+    async with AsyncHeroClient(
+        email="your-email@example.com",
+        password="your-password",
+        store=store,
+    ) as hero:
+        await hero.initialize()
+        snapshot = await hero.fetch_snapshot()
+        print(snapshot["medications"])
+
+asyncio.run(main())
 ```
 
-These methods return data from the observed HeroConnect cloud API.
+`AsyncHeroClient` avoids implicit `.env` loading, environment variable reads, and filesystem persistence unless explicitly configured.
+
+### HTTP session injection and custom persistence
+
+Downstream integrations can inject their own `aiohttp.ClientSession` (for example, Home Assistant's managed session with an isolated `aiohttp.CookieJar()`) and implement `AsyncSessionStore` (`load()` / `save()`). Caller-owned sessions are never closed by `AsyncHeroClient.close()`.
+
+See the [integrations guide](https://github.com/andrewtryder/py-herohealth/blob/main/docs/integrations.md) and [API reference](https://github.com/andrewtryder/py-herohealth/blob/main/docs/api-reference.md) for full examples.
 
 ## Common operations
 
-| Operation | Python method |
-| --- | --- |
-| Authenticate | `hero.login()` |
-| Retrieve user status | `hero.user.status()` |
-| Retrieve scheduled doses | `hero.home.doses()` |
-| Retrieve medication configuration | `hero.meds.config_current()` |
-| Retrieve device configuration | `hero.device.last_d2d_config()` |
-
-Additional endpoint wrappers are available as experimental interfaces. Their behavior and response schemas are not guaranteed.
+| Operation | Sync (`HeroClient`) | Async (`AsyncHeroClient`) |
+| --- | --- | --- |
+| Authenticate / load state | `hero.login()` | `await hero.initialize()` |
+| Fetch full snapshot | — | `await hero.fetch_snapshot()` |
+| Retrieve user status | `hero.user.status()` | `await hero.user.status()` |
+| Retrieve scheduled doses | `hero.home.doses()` | `await hero.home.doses()` |
+| Retrieve slot configuration | `hero.device.last_d2d_config()` | `await hero.device.last_d2d_config()` |
+| Scheduled dispense (preflight) | `hero.dispense()` | `await hero.dispense()` |
+| As-needed dispense (preflight) | `hero.dispense_as_needed(pill_id, 1)` | `await hero.dispense_as_needed(pill_id, 1)` |
+| Acknowledge unknown PRN | `hero.acknowledge_as_needed_dispense()` | `await hero.acknowledge_as_needed_dispense()` |
 
 ## Command-line interface
 
-The `herohealth` command is installed automatically with the package.
-
-Display the installed package version (no network or credentials required):
-
 ```sh
 herohealth --version
-```
-
-Display available commands:
-
-```sh
-herohealth --help
-```
-
-Authenticate and cache your tokens:
-
-```sh
 herohealth login
-```
-
-Retrieve account information:
-
-```sh
 herohealth whoami
-```
-
-Retrieve scheduled doses:
-
-```sh
 herohealth home
-```
-
-Retrieve device configuration:
-
-```sh
 herohealth device-config
-```
-
-You can also call individual SDK methods:
-
-```sh
 herohealth call home.doses
+herohealth dispense                  # dry-run preflight only
+herohealth dispense-as-needed 123    # dry-run preflight only
 ```
 
 Command output may contain sensitive personal or health information. Do not publish or share unredacted output.
 
-## Authentication and configuration
+## Safety considerations
 
-Configuration can be supplied through environment variables or a local `.env` file.
+Medication and device-control operations are experimental, are not clinically validated, and must not be relied upon as the sole mechanism for medication management.
 
-| Variable | Description |
-| --- | --- |
-| `HERO_EMAIL` | Hero account email address |
-| `HERO_USERNAME` | Alternative to `HERO_EMAIL` |
-| `HERO_PASSWORD` | Hero account password |
-| `HERO_ACCESS_TOKEN` | Existing OAuth access token |
-| `HERO_REFRESH_TOKEN` | Existing OAuth refresh token |
-| `HERO_ACCOUNT_ID` | Explicit account selection |
-
-On `login()`, the client checks environment-provided tokens, then cached tokens at the default path, then account credentials—in that order.
-
-### Token storage
-
-Authentication tokens are cached by default at:
-
-```text
-~/.cache/herohealth/tokens.json
-```
-
-Treat this file like a password.
-
-You can customize the cache location:
-
-```python
-from pathlib import Path
-from herohealth import HeroClient
-
-with HeroClient(token_path=Path.home() / ".herohealth" / "tokens.json") as hero:
-    hero.login()
-```
-
-Use a private directory and avoid storing credentials in shared or publicly accessible locations.
-
-### Multiple accounts
-
-If your Hero account provides access to multiple accounts, configure `HERO_ACCOUNT_ID` or pass the `account_id` argument explicitly. Login raises `AuthError` when several accounts are visible and `HERO_ACCOUNT_ID` is unset.
+- Standalone SDK `dispense()` and `dispense_as_needed()` default to `dry_run=True` (preflight only). Live actuation requires `confirm=True` and `dry_run=False`.
+- Durable journal records are written **before** transmitting a WebSocket start frame; corrupted or unreadable journals fail closed (`DispenseJournalError`).
+- An interrupted or unconfirmed dispense raises `DispenseOutcomeUnknown` and blocks further remote dispensing until manually verified and acknowledged. Never automatically retry an ambiguous physical dispense.
 
 ## Error handling
 
-The library provides a shared exception hierarchy for authentication and device-operation errors.
-
 ```python
-from herohealth import AuthError, HeroClient, RateLimitError
-import httpx
+from herohealth import (
+    AsNeededDispenseDenied,
+    AuthError,
+    DispenseError,
+    DispenseJournalError,
+    DispenseOutcomeUnknown,
+    HeroApiError,
+    HeroClient,
+    HeroConnectionError,
+    RateLimitError,
+)
 
-try:
-    with HeroClient() as hero:
-        status = hero.user.status()
-
-except RateLimitError as exc:
-    print("Rate limited. Stop requests until the limit clears.")
-    print("Retry-After:", exc.retry_after)
-
-except AuthError:
-    print("Authentication failed.")
-
-except httpx.HTTPError:
-    print("A request to HeroConnect failed.")
+with HeroClient() as hero:
+    try:
+        hero.login()
+        result = hero.dispense()  # dry_run=True preflight by default
+    except RateLimitError as err:
+        print(f"Rate limited; wait {err.retry_after or 900}s before retrying.")
+    except AuthError:
+        print("Authentication failed; check credentials or tokens.")
+    except DispenseOutcomeUnknown:
+        print("Start was sent but outcome is unconfirmed; inspect dispenser before retrying.")
+    except AsNeededDispenseDenied as err:
+        print(f"PRN preflight denied: {err.reason}")
+    except (DispenseError, DispenseJournalError) as err:
+        print(f"Dispense blocked: {err}")
+    except (HeroConnectionError, HeroApiError) as err:
+        print(f"Hero API request failed: {err}")
 ```
 
-Catch `RateLimitError` before `AuthError`, because it is a subclass.
+Catch `RateLimitError` before `AuthError` (it is a subclass), and catch `DispenseOutcomeUnknown` and `AsNeededDispenseDenied` before `DispenseError`. Requests are never retried automatically after HTTP 429.
 
-### Rate limits
+## Downstream consumers
 
-The client does not automatically retry rate-limited requests.
-
-If HeroConnect returns HTTP 429:
-
-- Respect the `Retry-After` value when available.
-- Otherwise, wait 15–60 minutes before making additional requests.
-- Avoid repeated authentication attempts or automated retry loops.
-
-Requests use a 60-second timeout.
+- **[ha-herohealth](https://github.com/andrewtryder/ha-herohealth)** — Official Home Assistant custom integration consuming `herohealth` from PyPI for config flows, coordinator polling, entities, and safety-gated HA services.
 
 ## Documentation
 
 - [Usage guide](https://github.com/andrewtryder/py-herohealth/blob/main/docs/usage.md)
-- [Changelog](https://github.com/andrewtryder/py-herohealth/blob/main/CHANGELOG.md)
+- [API reference](https://github.com/andrewtryder/py-herohealth/blob/main/docs/api-reference.md)
+- [Authentication](https://github.com/andrewtryder/py-herohealth/blob/main/docs/authentication.md)
+- [Configuration](https://github.com/andrewtryder/py-herohealth/blob/main/docs/configuration.md)
+- [Error handling](https://github.com/andrewtryder/py-herohealth/blob/main/docs/errors.md)
+- [Third-party & HA integrations](https://github.com/andrewtryder/py-herohealth/blob/main/docs/integrations.md)
+- [Migration guide (0.3.0)](https://github.com/andrewtryder/py-herohealth/blob/main/docs/migration-0.3.md)
+- [Architecture decision records](https://github.com/andrewtryder/py-herohealth/tree/main/docs/adr)
+- [Protocol research](https://github.com/andrewtryder/py-herohealth/tree/main/docs/research)
 - [Contributing guide](https://github.com/andrewtryder/py-herohealth/blob/main/CONTRIBUTING.md)
 - [Security policy](https://github.com/andrewtryder/py-herohealth/blob/main/SECURITY.md)
-- [Protocol research](https://github.com/andrewtryder/py-herohealth/tree/main/docs/research)
-
-## Development
-
-Clone the repository and install the development dependencies:
-
-```sh
-git clone https://github.com/andrewtryder/py-herohealth.git
-cd py-herohealth
-
-python -m pip install -e ".[dev]"
-```
-
-Run the quality checks:
-
-```sh
-make lint
-make test
-```
-
-The test suite uses mocked services and controlled local integration tests. Automated tests must not contact live HeroConnect services or real medication dispensers.
-
-Contributions are welcome. Please review the contributing and security policies before submitting changes.
-
-## Project status
-
-herohealth is an early-stage, independently developed library based on observed behavior of the HeroConnect Android application.
-
-The project aims to provide a maintainable Python interface for personal automation, integrations, and research.
-
-Because the underlying API is unofficial and undocumented, endpoints and response formats may change without notice.
-
-Medication and device-control operations are experimental, are not clinically validated, and must not be relied upon as the sole mechanism for medication management.
-
-Dispensing defaults to preflight; a live start requires explicit confirmation. The dispense lock and journal only coordinate clients sharing the same private cache directory. Never automatically retry a device operation whose outcome is unknown.
-
-## Security
-
-Please report suspected vulnerabilities privately using [GitHub's vulnerability reporting](https://github.com/andrewtryder/py-herohealth/security/advisories/new).
-
-Never include passwords, authentication tokens, account identifiers, personal health information, or unredacted network captures in public issues.
 
 ## License
 

@@ -1,19 +1,46 @@
 # Usage and configuration
 
-`HeroClient` is synchronous and can be used as a context manager. The public entry points include `HeroClient`, `TokenSet`, `HeroError`, `AuthError`, `RateLimitError`, `DispenseError`, `DispenseOutcomeUnknown`, and `summarize`.
+`herohealth` provides both a synchronous client (`HeroClient`, powered by `httpx` and `websockets`) and a native asynchronous client (`AsyncHeroClient`, powered by `aiohttp`). Both share the exact same HeroConnect endpoints, OAuth PKCE protocol, eligibility windows, journal schemas, and WebSocket dispense state machine.
 
-Authentication checks environment tokens first, then a token cache, then username and password. Set `HERO_ACCESS_TOKEN` and optionally `HERO_REFRESH_TOKEN`, or `HERO_USERNAME` (or `HERO_EMAIL`) and `HERO_PASSWORD`. Copy [`.env.example`](../.env.example) when learning the variable names locally. The current directory's `.env` is loaded without overriding existing environment values. A refresh-only cache is supported. Tokens are sensitive; use a private cache directory and pass `token_path=Path(...)` when needed.
+## Synchronous usage
 
-`HERO_ACCOUNT_ID` selects the account when more than one is visible after login. Without it, discovery selects a single account automatically; multiple accounts raise `AuthError` until `HERO_ACCOUNT_ID` is set.
+```python
+from herohealth import HeroClient
 
-Endpoint overrides (`HERO_API_URL`, `HERO_RTM_URL`, and `HERO_OAUTH_ENDPOINT`) must use HTTPS. Authenticated requests use the configured origins; redirects are restricted.
+with HeroClient() as hero:
+    hero.login()
+    status = hero.user.status()
+    doses = hero.home.doses()
+```
 
-On Linux and macOS the default token cache is written with private POSIX mode bits (`0o600`). On Windows, inheritance follows directory ACLs; configure an appropriately restricted cache directory.
+By default, `HeroClient()` checks `HERO_ACCESS_TOKEN` / `HERO_REFRESH_TOKEN`, then the private token cache (`~/.cache/herohealth/tokens.json`), then `HERO_USERNAME`/`HERO_EMAIL` + `HERO_PASSWORD`. Pass `load_dotenv=False, use_env=False, persist_tokens=False` to disable environment/`.env` reads and disk writes.
 
-Supported CPython versions are 3.12–3.14. CI runs the full dependency and test matrix on Ubuntu only.
+## Native asynchronous usage
 
-Read-only examples include `hero.user.status()`, `hero.home.doses()`, `hero.device.last_d2d_config()`, and `hero.meds.config_current()`. Service JSON is returned as received and has no guaranteed schema. Other wrappers are experimental; their names do not prove protocol behavior. See the separate [research notes](https://github.com/andrewtryder/py-herohealth/tree/main/docs/research) for evidence and uncertainty.
+```python
+import asyncio
+from herohealth import AsyncHeroClient, AsyncInMemorySessionStore
 
-`RateLimitError` is an `AuthError` and provides `retry_after` in seconds when usable. Catch it before `AuthError`; stop requests and wait for that duration, or 15–60 minutes if unavailable. Other high-level HTTP failures raise `httpx.HTTPStatusError`; raw `request()` returns the response without checking status. Errors in authentication and dispensing inherit from `HeroError`, while HTTP errors retain their httpx types. No operation is automatically retried after a rate limit.
+async def main() -> None:
+    async with AsyncHeroClient(
+        email="user@example.com",
+        password="secret",
+        store=AsyncInMemorySessionStore(),
+    ) as hero:
+        await hero.initialize()
+        snapshot = await hero.fetch_snapshot()
+        print(snapshot["device_metadata"], snapshot["vacation_mode"])
 
-Mutations and dispensing are experimental and may affect medication schedules or devices. Dispensing defaults to preflight; a live start requires `confirm=True` and `dry_run=False`. An unknown outcome must be checked with the device and account before further action. The lock and journal coordinate only clients sharing the same cache directory; separate hosts or cache directories do not coordinate.
+asyncio.run(main())
+```
+
+`AsyncHeroClient` defaults to `load_dotenv=False` and `use_env=False` so library consumers never pick up ambient process environment variables or `.env` files unexpectedly.
+
+## Safety-gated dispensing
+
+- **Scheduled doses**: `hero.dispense()` / `await hero.dispense()` evaluates `evaluate_dispense_eligibility()` (30 minutes before to 6 hours after `scheduled_datetime`, requiring `time_to_take`) and defaults to `dry_run=True` (preflight only). Pass `confirm=True, dry_run=False` for live actuation.
+- **As-needed (PRN) doses**: `hero.dispense_as_needed(hero_pill_id, quantity)` / `await hero.dispense_as_needed(hero_pill_id, quantity)` checks fresh dispenser inventory (`find_loaded_pill`, `is_as_needed_enabled`) and Hero's strict preflight response (`status`, `required_passcode`, `max_unscheduled_qty`). Defaults to `dry_run=True`; live actuation requires `confirm=True, dry_run=False` and durable persistence.
+- **Low-level WebSocket helpers**: `AsyncHeroClient.dispense_scheduled_ws(...)` and `AsyncHeroClient.dispense_as_needed_ws(...)` also default to `dry_run=True` and require explicit `confirm=True, dry_run=False` to transmit `dispense_frontend_start`.
+- **Unknown outcomes**: If communication drops or times out after `dispense_frontend_start` is sent, the SDK persists `outcome_unknown` and raises `DispenseOutcomeUnknown`. Further remote dispenses are blocked until physically verified and cleared (`acknowledge_as_needed_dispense()` for PRN).
+
+Supported CPython versions are 3.12–3.14. CI runs the full minimum and latest dependency matrix on Ubuntu only.

@@ -183,3 +183,31 @@ def test_cli_reports_errors(monkeypatch, capsys, error, exit_code):
     monkeypatch.setattr(cli, "HeroClient", FakeClient)
     assert cli.main(["dispense"]) == exit_code
     assert capsys.readouterr().err
+
+
+def test_cli_discover_oauth_rate_limit_and_not_eligible(monkeypatch, capsys):
+    from herohealth import RateLimitError
+
+    class FakeOAuth:
+        def discover(self):
+            raise RateLimitError("slow down", retry_after=10)
+
+    class FakeClient:
+        oauth = FakeOAuth()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def login(self):
+            pass
+
+        def dispense(self, *_args, **_kwargs):
+            return {"success": False, "status": "not_eligible"}
+
+    monkeypatch.setattr(cli, "HeroClient", FakeClient)
+    assert cli.main(["discover-oauth"]) == 3
+    assert "rate limited" in capsys.readouterr().err
+    assert cli.main(["dispense"]) == 0
