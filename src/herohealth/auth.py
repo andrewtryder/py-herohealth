@@ -1,4 +1,4 @@
-"""Observed Hero mobile authentication protocol (ported from ha-herohealth).
+"""Observed Hero mobile authentication protocol (sync httpx and async aiohttp).
 
 Password login is NOT the OAuth resource-owner grant. The app:
   1. GET /login/?redirect_uri=heroapp://auth&PKCE...
@@ -9,7 +9,6 @@ Password login is NOT the OAuth resource-owner grant. The app:
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import math
@@ -17,67 +16,40 @@ import os
 import secrets
 import time
 from dataclasses import asdict, dataclass, field, fields
-from email.utils import parsedate_to_datetime
-from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urljoin, urlparse
+from urllib.parse import urljoin
 
+import aiohttp
 import httpx
 
-from ._storage import write_private_text
 from ._security import https_origin
-from .exceptions import HeroError
-
-DEFAULT_ISSUER = "https://id.herohealth.com"
-DEFAULT_REDIRECT_URI = "heroapp://auth"
-DEFAULT_CLIENT_ID = "sGNw0O6padHYWwSWIon21jt1QqEYAkmZLYUps60L"
-ANDROID_USER_AGENT = "Dalvik/2.1.0 (Linux; U; Android 15; sdk_gphone64_arm64 Build/AE3A.240806.036)"
-META_PATH = "/.well-known/oauth-authorization-server"
-
-
-class AuthError(HeroError):
-    """Authentication or authorization failed."""
-
-
-class RateLimitError(AuthError):
-    """HTTP 429 — stop and wait; do not hammer login or probes."""
-
-    def __init__(self, message: str, *, retry_after: int | None = None) -> None:
-        super().__init__(message)
-        self.retry_after = retry_after
-
-
-def parse_retry_after(value: str | None) -> int | None:
-    if not value:
-        return None
-    value = value.strip()
-    if value.isascii() and value.isdigit():
-        try:
-            return int(value)
-        except ValueError:
-            return None
-    try:
-        retry_at = parsedate_to_datetime(value)
-        if retry_at.tzinfo is None:
-            return None
-        return max(0, math.ceil(retry_at.timestamp() - time.time()))
-    except (TypeError, ValueError, OverflowError, OSError):
-        return None
-
-
-def rate_limit_message(status: int, *, retry_after: int | None, where: str) -> str:
-    if retry_after is not None:
-        wait = f"Retry-After={retry_after}s. Wait that long; do not retry."
-    else:
-        wait = (
-            "No usable Retry-After header. Wait 15–60 minutes before any further "
-            "Hero calls (especially IdP login). Do not re-run probe/login loops."
-        )
-    return f"Hero {where} returned HTTP {status} (rate limited). {wait}"
+from ._storage import write_private_text
+from .exceptions import AuthError, HeroApiError, HeroConnectionError, RateLimitError
+from .protocol import (
+    ANDROID_USER_AGENT,
+    DEFAULT_CLIENT_ID,
+    DEFAULT_ISSUER,
+    DEFAULT_REDIRECT_URI,
+    META_PATH,
+    OAUTH_CREDENTIAL_ERRORS,
+    build_code_exchange_form,
+    build_login_form,
+    build_login_url,
+    build_refresh_form,
+    extract_oauth_error_code,
+    generate_pkce_verifier,
+    parse_callback,
+    parse_login_fields,
+    parse_retry_after,
+    pkce_challenge,
+    rate_limit_message,
+    validate_login_destination,
+)
 
 
 def raise_if_rate_limited(resp: httpx.Response, *, where: str) -> None:
+    """Raise :class:`RateLimitError` when an httpx response returns HTTP 429."""
     if resp.status_code != 429:
         return
     retry_after = parse_retry_after(resp.headers.get("Retry-After"))
@@ -87,68 +59,18 @@ def raise_if_rate_limited(resp: httpx.Response, *, where: str) -> None:
     )
 
 
-def _b64url(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def generate_pkce_verifier() -> str:
-    return secrets.token_urlsafe(64).rstrip("=")
-
-
-def pkce_challenge(verifier: str) -> str:
-    return _b64url(hashlib.sha256(verifier.encode()).digest())
-
-
-class _LoginFieldsParser(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.fields: dict[str, str] = {}
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag.lower() == "input":
-            values = {key.lower(): value or "" for key, value in attrs}
-            if values.get("name") in {"csrfmiddlewaretoken", "visitor_id"}:
-                self.fields[values["name"]] = values.get("value", "")
-
-
-def parse_login_fields(html: str) -> tuple[str, str]:
-    parser = _LoginFieldsParser()
-    parser.feed(html)
-    csrf = parser.fields.get("csrfmiddlewaretoken")
-    if not csrf:
-        raise AuthError("Hero login page did not contain the required form")
-    return csrf, parser.fields.get("visitor_id", "")
-
-
-def parse_callback(location: str | None, expected_state: str) -> str:
-    parsed = urlparse(location or "")
-    if parsed.scheme != "heroapp" or parsed.netloc != "auth":
-        raise AuthError("Hero login returned an unexpected callback")
-    params = parse_qs(parsed.query)
-    code = params.get("code", [None])[0]
-    if not code:
-        raise AuthError("Hero login did not return an authorization code")
-    returned_state = params.get("state", [None])[0]
-    if returned_state is not None and returned_state != expected_state:
-        raise AuthError("Hero login callback state did not match")
-    return code
-
-
-def validate_login_destination(location: str, expected_base_url: str) -> str:
-    try:
-        if https_origin(location) != https_origin(expected_base_url):
-            raise ValueError
-    except ValueError:
-        raise AuthError("Hero login returned an unexpected destination") from None
-    return location
+def _refresh_hash(refresh_token: str | None) -> str | None:
+    if not refresh_token:
+        return None
+    return hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
 
 
 @dataclass
 class TokenSet:
     """OAuth tokens and expiration time in Unix seconds.
 
-    Treat saved token files as secrets. A refresh-only cached token is accepted
-    and exchanged before an authenticated request is made.
+    Treat saved token data as secret. Supports both SDK ``expires_at`` metadata
+    and ``expires_in`` + ``created_at`` fields used by downstream integrations.
     """
 
     access_token: str = field(repr=False)
@@ -159,23 +81,80 @@ class TokenSet:
     oauth_endpoint: str | None = field(default=None, repr=False)
     oauth_client_id: str | None = field(default=None, repr=False)
     raw: dict[str, Any] | None = field(default=None, repr=False)
+    expires_in: int | None = None
+    created_at: float | None = None
+    previous_refresh_hash: str | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if (
+            self.expires_at is None
+            and self.expires_in is not None
+            and self.created_at is not None
+            and not isinstance(self.expires_in, bool)
+            and not isinstance(self.created_at, bool)
+            and math.isfinite(float(self.created_at))
+            and math.isfinite(float(self.expires_in))
+        ):
+            self.expires_at = float(self.created_at) + float(self.expires_in)
 
     @property
     def expired(self) -> bool:
-        """Return whether the access token is expired or near expiration."""
-        if self.expires_at is None:
-            return False
-        return time.time() >= (self.expires_at - 60)
+        """Return whether the access token is expired or within 60s of expiration."""
+        return self.is_expired(leeway=60.0)
+
+    def is_expired(self, *, leeway: float = 60.0) -> bool:
+        """Return whether the access token is expired or within ``leeway`` seconds."""
+        if self.expires_at is not None:
+            return time.time() >= (self.expires_at - leeway)
+        if self.created_at is not None and self.expires_in is not None:
+            return time.time() >= (float(self.created_at) + float(self.expires_in) - leeway)
+        return False
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize token data to a JSON-compatible dictionary."""
+        return asdict(self)
+
+    @classmethod
+    def from_dict(
+        cls,
+        data: dict[str, Any],
+        *,
+        allow_refresh_only: bool = True,
+    ) -> TokenSet:
+        """Construct and validate a :class:`TokenSet` from a serialized dictionary."""
+        if not isinstance(data, dict):
+            raise ValueError("token data must be a dictionary")
+        working = dict(data)
+        if "access_token" not in working and working.get("refresh_token"):
+            working["access_token"] = ""
+        if (
+            "expires_at" not in working
+            and "expires_in" in working
+            and "created_at" in working
+            and not isinstance(working["expires_in"], bool)
+            and not isinstance(working["created_at"], bool)
+        ):
+            created_at = float(working["created_at"])
+            expires_in = int(working["expires_in"])
+            if expires_in <= 0 or not math.isfinite(created_at):
+                raise ValueError("token timing is invalid")
+            working["expires_at"] = created_at + expires_in
+            working["expires_in"] = expires_in
+            working["created_at"] = created_at
+        allowed = {f.name for f in fields(cls)}
+        token = cls(**{key: working[key] for key in working if key in allowed})
+        token._validate(allow_refresh_only=allow_refresh_only)
+        return token
 
     def save(self, path: Path) -> None:
-        """Save tokens to a private file at path."""
+        """Save tokens to a private file at ``path``."""
         try:
-            write_private_text(path, json.dumps(asdict(self), indent=2))
+            write_private_text(path, json.dumps(self.to_dict(), indent=2))
         except OSError as err:
             raise AuthError("Unable to persist cached token data") from err
 
     @classmethod
-    def load(cls, path: Path) -> "TokenSet":
+    def load(cls, path: Path) -> TokenSet:
         """Load tokens from a saved token file."""
         try:
             try:
@@ -183,14 +162,7 @@ class TokenSet:
             except OSError as err:
                 raise AuthError("Unable to read cached token data") from err
             data = json.loads(raw)
-            if not isinstance(data, dict):
-                raise ValueError
-            if "access_token" not in data and data.get("refresh_token"):
-                data["access_token"] = ""
-            allowed = {f.name for f in fields(cls)}
-            token = cls(**{key: data[key] for key in data if key in allowed})
-            token._validate(allow_refresh_only=True)
-            return token
+            return cls.from_dict(data, allow_refresh_only=True)
         except json.JSONDecodeError:
             raise AuthError("Invalid cached token data") from None
         except (ValueError, TypeError, OverflowError):
@@ -205,10 +177,13 @@ class TokenSet:
             raise ValueError("invalid access token")
         if self.refresh_token is not None and (
             not isinstance(self.refresh_token, str)
-            or not self.refresh_token.strip()
+            or (self.refresh_token == "" and not allow_refresh_only)
+            or (self.refresh_token != "" and not self.refresh_token.strip())
             or any(ord(char) < 32 or ord(char) == 127 for char in self.refresh_token)
         ):
             raise ValueError("invalid refresh token")
+        if self.refresh_token == "":
+            self.refresh_token = None
         if not isinstance(self.token_type, str) or self.token_type.lower() != "bearer":
             raise ValueError("invalid token type")
         if self.scope is not None and not isinstance(self.scope, str):
@@ -223,12 +198,17 @@ class TokenSet:
             raise ValueError("invalid expiration")
 
     @classmethod
-    def from_token_response(cls, data: dict[str, Any]) -> "TokenSet":
-        """Build tokens from an OAuth token response."""
+    def from_token_response(cls, data: dict[str, Any], *, now: float | None = None) -> TokenSet:
+        """Build tokens from an OAuth token endpoint JSON response."""
         try:
             if not isinstance(data, dict):
                 raise ValueError
+            issued_at = time.time() if now is None else float(now)
+            if not math.isfinite(issued_at):
+                raise ValueError
             expires_at = None
+            expires_in_int: int | None = None
+            created_at: float | None = None
             if "expires_in" in data:
                 value = data["expires_in"]
                 if isinstance(value, bool) or not isinstance(value, (str, int, float)):
@@ -236,7 +216,9 @@ class TokenSet:
                 seconds = float(value)
                 if not math.isfinite(seconds) or seconds < 0:
                     raise ValueError
-                expires_at = time.time() + seconds
+                expires_at = issued_at + seconds
+                expires_in_int = int(seconds)
+                created_at = issued_at
             token = cls(
                 access_token=data["access_token"],
                 refresh_token=data.get("refresh_token"),
@@ -244,6 +226,8 @@ class TokenSet:
                 expires_at=expires_at,
                 scope=data.get("scope"),
                 raw=data,
+                expires_in=expires_in_int,
+                created_at=created_at,
             )
             token._validate()
             return token
@@ -252,7 +236,7 @@ class TokenSet:
 
 
 class OAuthClient:
-    """Sync httpx port of ha-herohealth HeroAuthClient."""
+    """Synchronous httpx OAuth PKCE/password and refresh client."""
 
     def __init__(
         self,
@@ -283,13 +267,14 @@ class OAuthClient:
         if self._owns_http:
             self._http.close()
 
-    def __enter__(self) -> "OAuthClient":
+    def __enter__(self) -> OAuthClient:
         return self
 
     def __exit__(self, *args: object) -> None:
         self.close()
 
     def discover(self) -> dict[str, Any]:
+        """Fetch OAuth authorization server metadata from the IdP."""
         if self._meta is None:
             r = self._http.get(self.issuer + META_PATH, follow_redirects=False)
             raise_if_rate_limited(r, where="IdP discovery")
@@ -309,18 +294,16 @@ class OAuthClient:
         return self._meta
 
     def login_with_password(self, email: str, password: str) -> TokenSet:
+        """Authenticate using email/password via Hero's PKCE login form."""
         verifier = generate_pkce_verifier()
         state = secrets.token_urlsafe(24)
-        params = {
-            "redirect_uri": self.redirect_uri,
-            "client_id": self.client_id,
-            "response_type": "code",
-            "state": state,
-            "nonce": secrets.token_urlsafe(24),
-            "code_challenge": pkce_challenge(verifier),
-            "code_challenge_method": "S256",
-        }
-        login_url = f"{self.issuer}/login/?{urlencode(params)}"
+        login_url = build_login_url(
+            self.issuer,
+            client_id=self.client_id,
+            redirect_uri=self.redirect_uri,
+            state=state,
+            verifier=verifier,
+        )
         for _ in range(6):
             r = self._http.get(
                 login_url,
@@ -343,13 +326,7 @@ class OAuthClient:
             raise AuthError(f"Hero login page returned HTTP {r.status_code}")
         post_url = validate_login_destination(str(r.url), self.issuer)
         csrf, visitor = parse_login_fields(r.text)
-        form = {
-            "csrfmiddlewaretoken": csrf,
-            "visitor_id": visitor,
-            "email": email,
-            "password": password,
-            "action": "app-login-with-otp",
-        }
+        form = build_login_form(csrf=csrf, visitor=visitor, email=email, password=password)
         # Do not follow the heroapp:// redirect automatically.
         r2 = self._http.post(
             post_url,
@@ -368,56 +345,272 @@ class OAuthClient:
         return self.exchange_code(code, verifier)
 
     def exchange_code(self, code: str, verifier: str) -> TokenSet:
+        """Exchange an authorization code and PKCE verifier for OAuth tokens."""
+        return self._token_request(
+            build_code_exchange_form(
+                code=code,
+                verifier=verifier,
+                redirect_uri=self.redirect_uri,
+                client_id=self.client_id,
+            ),
+            where="IdP token exchange",
+            failure_prefix="token exchange failed",
+        )
+
+    def refresh(self, refresh_token: str) -> TokenSet:
+        """Exchange a refresh token for a fresh :class:`TokenSet`."""
+        tokens = self._token_request(
+            build_refresh_form(refresh_token=refresh_token, client_id=self.client_id),
+            where="IdP token refresh",
+            failure_prefix="refresh failed",
+        )
+        if not tokens.refresh_token:
+            tokens.refresh_token = refresh_token
+        elif tokens.refresh_token != refresh_token:
+            tokens.previous_refresh_hash = _refresh_hash(refresh_token)
+        return tokens
+
+    def _token_request(
+        self,
+        data: dict[str, str],
+        *,
+        where: str,
+        failure_prefix: str,
+    ) -> TokenSet:
         r = self._http.post(
             f"{self.issuer}/o/token/",
-            data={
-                "grant_type": "authorization_code",
-                "code": code,
-                "redirect_uri": self.redirect_uri,
-                "code_verifier": verifier,
-                "client_id": self.client_id,
-            },
+            data=data,
             headers={
                 "Accept": "application/json",
                 "User-Agent": ANDROID_USER_AGENT,
             },
             follow_redirects=False,
         )
-        raise_if_rate_limited(r, where="IdP token exchange")
+        raise_if_rate_limited(r, where=where)
         if r.status_code != 200:
-            raise AuthError(f"token exchange failed: HTTP {r.status_code}")
+            raise AuthError(f"{failure_prefix}: HTTP {r.status_code}")
         try:
             return TokenSet.from_token_response(r.json())
         except ValueError:
             raise AuthError("Invalid OAuth token response") from None
 
-    def refresh(self, refresh_token: str) -> TokenSet:
-        r = self._http.post(
-            f"{self.issuer}/o/token/",
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": refresh_token,
-                "client_id": self.client_id,
-            },
-            headers={
-                "Accept": "application/json",
-                "User-Agent": ANDROID_USER_AGENT,
-            },
-            follow_redirects=False,
+
+def _raise_for_async_auth_status(status: int, headers: Any) -> None:
+    if status in (401, 403):
+        raise AuthError("Hero authentication was rejected")
+    if status == 429:
+        retry_after = parse_retry_after(headers.get("Retry-After"))
+        raise RateLimitError(
+            rate_limit_message(429, retry_after=retry_after, where="IdP"),
+            retry_after=retry_after,
         )
-        raise_if_rate_limited(r, where="IdP token refresh")
-        if r.status_code != 200:
-            raise AuthError(f"refresh failed: HTTP {r.status_code}")
+    if status >= 500:
+        raise HeroConnectionError("Hero authentication service is temporarily unavailable")
+    if status >= 400:
+        raise HeroApiError("Hero authentication request was rejected")
+
+
+class AsyncOAuthClient:
+    """Native asynchronous aiohttp OAuth PKCE/password and refresh client."""
+
+    def __init__(
+        self,
+        *,
+        client_id: str = DEFAULT_CLIENT_ID,
+        issuer: str = DEFAULT_ISSUER,
+        redirect_uri: str = DEFAULT_REDIRECT_URI,
+        session: aiohttp.ClientSession | None = None,
+        request_timeout: float = 60.0,
+    ) -> None:
+        self.client_id = client_id
+        https_origin(issuer)
+        self.issuer = issuer.rstrip("/")
+        self.redirect_uri = redirect_uri
+        self._request_timeout = request_timeout
+        self._owns_session = session is None
+        self._session = session
+        self._meta: dict[str, Any] | None = None
+
+    def _get_session(self) -> aiohttp.ClientSession:
+        if self._session is None:
+            self._session = aiohttp.ClientSession(
+                cookie_jar=aiohttp.CookieJar(),
+                timeout=aiohttp.ClientTimeout(total=self._request_timeout),
+                headers={"User-Agent": ANDROID_USER_AGENT},
+            )
+        return self._session
+
+    async def close(self) -> None:
+        """Close the internally created aiohttp session; borrowed sessions stay open."""
+        if self._owns_session and self._session is not None and not self._session.closed:
+            await self._session.close()
+            self._session = None
+
+    async def __aenter__(self) -> AsyncOAuthClient:
+        self._get_session()
+        return self
+
+    async def __aexit__(self, *args: object) -> None:
+        await self.close()
+
+    async def discover(self) -> dict[str, Any]:
+        """Fetch OAuth authorization server metadata from the IdP."""
+        if self._meta is None:
+            session = self._get_session()
+            try:
+                async with session.get(
+                    self.issuer + META_PATH,
+                    allow_redirects=False,
+                ) as response:
+                    _raise_for_async_auth_status(response.status, response.headers)
+                    if response.status != 200:
+                        raise HeroApiError(f"OAuth discovery failed (HTTP {response.status})")
+                    try:
+                        metadata = await response.json(content_type=None)
+                    except (aiohttp.ClientError, ValueError, TypeError) as err:
+                        raise AuthError("Invalid OAuth discovery response") from err
+                    if not isinstance(metadata, dict):
+                        raise AuthError("Invalid OAuth discovery response")
+                    self._meta = metadata
+            except aiohttp.ClientError as err:
+                raise HeroConnectionError("Unable to connect to Hero authentication") from err
+            except TimeoutError as err:
+                raise HeroConnectionError("Hero authentication timed out") from err
+        return self._meta
+
+    async def login_with_password(self, email: str, password: str) -> TokenSet:
+        """Authenticate using email/password via Hero's PKCE login form."""
+        verifier = generate_pkce_verifier()
+        state = secrets.token_urlsafe(24)
+        login_url = build_login_url(
+            self.issuer,
+            client_id=self.client_id,
+            redirect_uri=self.redirect_uri,
+            state=state,
+            verifier=verifier,
+        )
+        session = self._get_session()
         try:
-            tokens = TokenSet.from_token_response(r.json())
-        except ValueError:
-            raise AuthError("Invalid OAuth token response") from None
+            html: str | None = None
+            post_url = login_url
+            for _ in range(6):
+                async with session.get(
+                    login_url,
+                    allow_redirects=False,
+                    headers={
+                        "Accept": (
+                            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+                        ),
+                        "User-Agent": ANDROID_USER_AGENT,
+                    },
+                ) as response:
+                    if response.status in (301, 302, 303, 307, 308):
+                        location = response.headers.get("Location")
+                        if not location:
+                            raise AuthError("Hero login redirect missing destination")
+                        login_url = validate_login_destination(
+                            urljoin(login_url, location), self.issuer
+                        )
+                        continue
+                    _raise_for_async_auth_status(response.status, response.headers)
+                    if response.status != 200:
+                        raise HeroApiError("Hero login page returned an unexpected response")
+                    post_url = validate_login_destination(str(response.url), self.issuer)
+                    html = await response.text()
+                    break
+            else:
+                raise AuthError("Too many Hero login redirects")
+
+            assert html is not None
+            csrf, visitor = parse_login_fields(html)
+            form = build_login_form(csrf=csrf, visitor=visitor, email=email, password=password)
+            async with session.post(
+                post_url,
+                data=form,
+                allow_redirects=False,
+                headers={
+                    "Origin": self.issuer,
+                    "Referer": post_url,
+                    "User-Agent": ANDROID_USER_AGENT,
+                },
+            ) as response:
+                if response.status not in (302, 303):
+                    _raise_for_async_auth_status(response.status, response.headers)
+                    raise AuthError("Hero rejected the supplied credentials")
+                callback_location = response.headers.get("Location")
+            code = parse_callback(callback_location, state)
+            return await self.exchange_code(code, verifier)
+        except aiohttp.ClientError as err:
+            raise HeroConnectionError("Unable to connect to Hero authentication") from err
+        except TimeoutError as err:
+            raise HeroConnectionError("Hero authentication timed out") from err
+
+    async def exchange_code(self, code: str, verifier: str) -> TokenSet:
+        """Exchange an authorization code and PKCE verifier for OAuth tokens."""
+        return await self._token_request(
+            build_code_exchange_form(
+                code=code,
+                verifier=verifier,
+                redirect_uri=self.redirect_uri,
+                client_id=self.client_id,
+            )
+        )
+
+    async def refresh(self, refresh_token: str) -> TokenSet:
+        """Exchange a refresh token for a fresh :class:`TokenSet`."""
+        tokens = await self._token_request(
+            build_refresh_form(refresh_token=refresh_token, client_id=self.client_id)
+        )
         if not tokens.refresh_token:
             tokens.refresh_token = refresh_token
+        elif tokens.refresh_token != refresh_token:
+            tokens.previous_refresh_hash = _refresh_hash(refresh_token)
         return tokens
+
+    async def refresh_access_token(self, refresh_token: str) -> TokenSet:
+        """Alias for :meth:`refresh`."""
+        return await self.refresh(refresh_token)
+
+    async def _token_request(self, data: dict[str, str]) -> TokenSet:
+        session = self._get_session()
+        try:
+            async with session.post(
+                f"{self.issuer}/o/token/",
+                data=data,
+                allow_redirects=False,
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": ANDROID_USER_AGENT,
+                },
+            ) as response:
+                if response.status in (301, 302, 303, 307, 308):
+                    raise AuthError("Hero token endpoint returned an unexpected redirect")
+                if response.status == 400:
+                    try:
+                        err_body = await response.json(content_type=None)
+                    except (aiohttp.ClientError, ValueError, TypeError):
+                        err_body = None
+                    error_code = extract_oauth_error_code(err_body)
+                    if (
+                        error_code in OAUTH_CREDENTIAL_ERRORS
+                        or data.get("grant_type") == "refresh_token"
+                    ):
+                        # RFC 6749 section 5.2: expired, revoked, or rotated grants
+                        # report HTTP 400 invalid_grant; surface as AuthError.
+                        raise AuthError("Hero rejected the stored authorization grant")
+                _raise_for_async_auth_status(response.status, response.headers)
+                payload: dict[str, Any] = await response.json(content_type=None)
+            return TokenSet.from_token_response(payload)
+        except aiohttp.ClientError as err:
+            raise HeroConnectionError("Unable to connect to Hero authentication") from err
+        except TimeoutError as err:
+            raise HeroConnectionError("Hero authentication timed out") from err
+        except ValueError as err:
+            raise HeroApiError("Hero token response was invalid") from err
 
 
 def credentials_from_env(env: dict[str, str] | None = None) -> tuple[str, str] | None:
+    """Read email/username and password credentials from environment variables."""
     if env is None:
         env = dict(os.environ)
     email = (env.get("HERO_USERNAME") or env.get("HERO_EMAIL") or "").strip()
@@ -428,6 +621,7 @@ def credentials_from_env(env: dict[str, str] | None = None) -> tuple[str, str] |
 
 
 def tokens_from_env(env: dict[str, str] | None = None) -> TokenSet | None:
+    """Read access/refresh tokens from environment variables."""
     if env is None:
         env = dict(os.environ)
     access = env.get("HERO_ACCESS_TOKEN", "").strip()
@@ -437,3 +631,27 @@ def tokens_from_env(env: dict[str, str] | None = None) -> TokenSet | None:
     if refresh:
         return TokenSet(access_token="", refresh_token=refresh)
     return None
+
+
+__all__ = [
+    "ANDROID_USER_AGENT",
+    "AsyncOAuthClient",
+    "AuthError",
+    "DEFAULT_CLIENT_ID",
+    "DEFAULT_ISSUER",
+    "DEFAULT_REDIRECT_URI",
+    "META_PATH",
+    "OAuthClient",
+    "RateLimitError",
+    "TokenSet",
+    "credentials_from_env",
+    "generate_pkce_verifier",
+    "parse_callback",
+    "parse_login_fields",
+    "parse_retry_after",
+    "pkce_challenge",
+    "raise_if_rate_limited",
+    "rate_limit_message",
+    "tokens_from_env",
+    "validate_login_destination",
+]

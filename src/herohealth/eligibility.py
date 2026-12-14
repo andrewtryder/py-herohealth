@@ -1,4 +1,4 @@
-"""Pure scheduled-dose eligibility (ported from ha-herohealth)."""
+"""Pure scheduled and as-needed dispense eligibility rules."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ DISPENSE_LATE_WINDOW = timedelta(hours=6)
 
 
 def parse_hero_datetime(value: str, tz: tzinfo | None = None) -> datetime:
+    """Parse Hero timestamps, preserving explicit offsets or attaching ``tz``/UTC."""
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00").replace(" ", "T"))
     if parsed.tzinfo:
         return parsed
@@ -22,6 +23,8 @@ def parse_hero_datetime(value: str, tz: tzinfo | None = None) -> datetime:
 
 @dataclass(frozen=True, slots=True)
 class DispenseEligibility:
+    """Non-sensitive result of evaluating Hero scheduled-dose eligibility."""
+
     eligible: bool
     scheduled_datetime: str | None = None
     scheduled_at: datetime | None = None
@@ -36,8 +39,13 @@ def evaluate_dispense_eligibility(
     requested: str | None = None,
     journal: Mapping[str, Any] | None = None,
     device_tz: tzinfo | None = None,
+    *,
+    as_needed_dispense_pending: bool = False,
 ) -> DispenseEligibility:
     """Find the earliest Hero-approved dose currently inside the safety window."""
+    if as_needed_dispense_pending:
+        return DispenseEligibility(False, reason="as_needed_dispense_outcome_unknown")
+
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
     candidates: list[tuple[datetime, str]] = []
@@ -135,3 +143,47 @@ def evaluate_dispense_eligibility(
             reason="no_time_to_take_in_window",
         )
     return DispenseEligibility(False, reason="no_scheduled_doses")
+
+
+def hero_pill_id_text(value: Any) -> str | None:
+    """Return a canonical non-empty string label for a Hero medication identifier."""
+    if type(value) is int and value > 0:
+        return str(value)
+    if isinstance(value, str) and value and value == value.strip():
+        return value
+    return None
+
+
+def find_loaded_pill(medications: Any, requested: Any) -> dict[str, Any] | None:
+    """Resolve an exact medication ID in a unique, currently loaded physical slot."""
+    requested_id = hero_pill_id_text(requested)
+    if requested_id is None or not isinstance(medications, list):
+        return None
+    matches = [
+        pill
+        for pill in medications
+        if isinstance(pill, dict) and hero_pill_id_text(pill.get("hero_pill_id")) == requested_id
+    ]
+    if len(matches) != 1:
+        return None
+    pill = matches[0]
+    slot = pill.get("slot")
+    if type(slot) is not int or slot < 1 or pill.get("stored_in_hero") is False:
+        return None
+    if sum(isinstance(med, dict) and med.get("slot") == slot for med in medications) != 1:
+        return None
+    return pill
+
+
+def is_as_needed_enabled(pill: dict[str, Any]) -> bool:
+    """Return whether Hero's inventory reports an active as-needed pill allowance."""
+    max_doses = pill.get("max_doses")
+    return pill.get("stored_in_hero", True) is True and type(max_doses) is int and max_doses > 0
+
+
+def has_unknown_scheduled_dispense(journal: Mapping[str, Any]) -> bool:
+    """Return whether the scheduled-dose journal contains an unresolved outcome."""
+    return any(
+        isinstance(record, Mapping) and record.get("status") in {"start_sent", "outcome_unknown"}
+        for record in journal.values()
+    )

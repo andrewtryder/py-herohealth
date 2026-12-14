@@ -1,0 +1,53 @@
+name: HA Compatibility
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      ha_ref:
+        description: ha-herohealth git ref to test against
+        type: string
+        default: main
+permissions:
+  contents: read
+concurrency:
+  group: ha-compat-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ha-compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout py-herohealth
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: py-herohealth
+          persist-credentials: false
+      - name: Checkout ha-herohealth
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: andrewtryder/ha-herohealth
+          ref: ${{ inputs.ha_ref || 'main' }}
+          path: ha-herohealth
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Run ha-herohealth offline suite against local herohealth SDK
+        run: |
+          set -euo pipefail
+          cd ha-herohealth
+          if ! grep -q '"herohealth==' custom_components/hero_health/manifest.json; then
+            echo "ha-herohealth does not declare herohealth in manifest.json on this ref yet; skipping compatibility run."
+            exit 0
+          fi
+          uv venv --python 3.14 .venv-ha-compat
+          uv pip install --python .venv-ha-compat/bin/python \
+            "pytest-homeassistant-custom-component==0.13.357" \
+            "pytest==9.0.3" "pytest-asyncio==1.4.0" "pytest-cov==7.1.0" "pytest-socket==0.8.0" "ruff==0.17.6"
+          uv pip install --python .venv-ha-compat/bin/python --no-deps -e ../py-herohealth
+          uv pip install --python .venv-ha-compat/bin/python "python-dotenv>=1.2.4,<2" "websockets>=17.4,<18" "filelock>=4.3.1,<5"
+          .venv-ha-compat/bin/ruff check .
+          .venv-ha-compat/bin/pytest --disable-socket --allow-unix-socket

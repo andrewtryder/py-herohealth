@@ -33,6 +33,7 @@ class HeroClientConfig:
     token_path: Path
     account_id: str | None
     load_dotenv: bool = True
+    use_env: bool = True
     persist_tokens: bool = True
     request_timeout: float = 60.0
 
@@ -66,15 +67,21 @@ class HeroClientConfig:
         token_path: Path | None = None,
         account_id: str | None = None,
         load_dotenv: bool = True,
+        use_env: bool = True,
         persist_tokens: bool = True,
         request_timeout: float = 60.0,
         env: dict[str, str] | None = None,
         dotenv_path: Path | None = None,
     ) -> HeroClientConfig:
-        if load_dotenv:
+        if load_dotenv and use_env:
             _load_dotenv(dotenv_path or Path.cwd() / ".env")
 
-        environment = env if env is not None else dict(os.environ)
+        if env is not None:
+            environment = env
+        elif use_env:
+            environment = dict(os.environ)
+        else:
+            environment = {}
 
         resolved_api = (
             api_url or environment.get("HERO_API_URL") or "https://cloud.herohealth.com/"
@@ -99,6 +106,7 @@ class HeroClientConfig:
             token_path=resolved_token,
             account_id=resolved_account,
             load_dotenv=False,
+            use_env=use_env,
             persist_tokens=persist_tokens,
             request_timeout=request_timeout,
         )
