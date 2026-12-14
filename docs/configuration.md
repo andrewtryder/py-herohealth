@@ -3,22 +3,16 @@
 `HeroClientConfig.from_sources()` resolves settings with this precedence:
 
 1. Explicit constructor arguments
-2. Process environment variables
+2. Process environment variables (when `use_env=True`)
 3. Documented defaults
 
-Use `HeroClient(..., load_dotenv=False)` to skip reading `.env`.
+Use `HeroClient(..., load_dotenv=False)` to skip reading `.env`, or `use_env=False` to disable reading process environment variables altogether. `AsyncHeroClient` sets both `load_dotenv=False` and `use_env=False` by default.
 
-`persist_tokens=False` disables writing refreshed tokens to `token_path`. Existing cache
-files may still be read during `login()` and coordinated refresh, so disable the cache path
-or clear it when you must avoid loading stored credentials.
+`persist_tokens=False` disables writing refreshed tokens or journals to storage. Note that live PRN dispensing requires durable persistence (`persist_tokens=True`) and will fail closed with `DispenseJournalError` otherwise.
 
-Cached token files record the OAuth issuer and client id when saved. Clients with
-different OAuth settings cannot adopt another context's tokens from the same path.
-Legacy caches without that metadata remain readable only with default Hero OAuth settings.
+Cached token files record the OAuth issuer and client ID when saved. Clients with different OAuth settings cannot adopt another context's tokens from the same path.
 
-Caller-supplied `http=` and `auth_http=` clients are trusted application components.
-`HeroClient` does not retry failed requests automatically and does not close injected
-transports; restrict redirects, origins, and headers on those clients yourself.
+Caller-supplied transports (`http=` / `auth_http=` for `HeroClient`; `session=` / `auth_session=` for `AsyncHeroClient`) are trusted application components and are never closed by `close()`. Restrict redirects, origins, and cookies on injected sessions yourself (e.g., an isolated `aiohttp.CookieJar()` for OAuth login).
 
 | Variable | Purpose |
 | --- | --- |
@@ -30,5 +24,3 @@ transports; restrict redirects, origins, and headers on those clients yourself.
 | `HERO_EMAIL` / `HERO_USERNAME` | Login email |
 | `HERO_PASSWORD` | Login password |
 | `HERO_ACCESS_TOKEN` / `HERO_REFRESH_TOKEN` | Pre-issued tokens |
-
-Pass caller-owned `httpx.Client` instances through `http=` and `auth_http=`. `HeroClient.close()` does not close injected clients.
