@@ -395,3 +395,98 @@ def test_sync_client_prn_and_cli(tmp_path, monkeypatch):
     with patch.object(HeroClient, "dispense_as_needed", side_effect=DispenseError("denied")):
         assert cli_main(["dispense-as-needed", "123"]) == 1
     assert cli_main(["acknowledge-as-needed", "--confirm"]) == 0
+
+
+async def test_dispense_protocol_validation_timeouts_and_journal_abort():
+    from herohealth.dispense import async_dispense_scheduled_dose
+    from herohealth.protocol import DispenseStateMachine, parse_retry_after
+
+    # parse_retry_after HTTP-date and invalid inputs
+    assert parse_retry_after(None) is None
+    assert parse_retry_after("not-a-date") is None
+    assert parse_retry_after("Wed, 21 Oct 2015 07:28:00 GMT") == 0
+
+    # Sync/async non-journal error in on_start_sent aborts BEFORE sending dispense_frontend_start
+    ws_sync = FakeSyncWS(_prn_flow(dry_run=False))
+    with patch("herohealth.dispense.ws_connect", return_value=ws_sync):
+        with pytest.raises(DispenseJournalError, match="Could not persist"):
+            dispense_as_needed_dose(
+                ws_url="wss://example/ws",
+                headers={},
+                access_token="tok",
+                account_id="acc",
+                hero_pill_id=123,
+                qty=1,
+                dry_run=False,
+                on_start_sent=lambda: (_ for _ in ()).throw(OSError("io boom")),
+            )
+    assert not any(m["type"] == "dispense_frontend_start" for m in ws_sync.sent)
+
+    ws_async = FakeAsyncWS([_ws_msg(m) for m in _prn_flow(dry_run=False)])
+
+    async def broken_cb() -> None:
+        raise RuntimeError("storage boom")
+
+    with pytest.raises(DispenseJournalError, match="Could not persist"):
+        await async_dispense_as_needed_dose(
+            session=FakeWSSession(ws_async),  # type: ignore[arg-type]
+            ws_url="wss://example/ws",
+            headers={},
+            access_token="tok",
+            account_id="acc",
+            hero_pill_id=123,
+            qty=1,
+            dry_run=False,
+            on_start_sent=broken_cb,
+        )
+    assert not any(m["type"] == "dispense_frontend_start" for m in ws_async.sent)
+
+    # Non-TEXT WebSocket frame fails closed
+    non_text = type("Message", (), {"type": aiohttp.WSMsgType.BINARY, "data": b"123"})()
+    ws_bin = FakeAsyncWS([non_text])
+    with pytest.raises(DispenseError, match="closed before dispense completed"):
+        await async_dispense_scheduled_dose(
+            session=FakeWSSession(ws_bin),  # type: ignore[arg-type]
+            ws_url="wss://example/ws",
+            headers={},
+            access_token="tok",
+            account_id="acc",
+            scheduled_datetime="2026-10-14 12:00:00",
+            dry_run=True,
+        )
+
+    # Timeout during connect/recv before start raises DispenseError, after start raises DispenseOutcomeUnknown
+    class SlowWS(FakeAsyncWS):
+        async def __anext__(self) -> Any:
+            import asyncio
+
+            await asyncio.sleep(1.0)
+            raise StopAsyncIteration
+
+    with pytest.raises(DispenseError, match="timed out"):
+        await async_dispense_scheduled_dose(
+            session=FakeWSSession(SlowWS([])),  # type: ignore[arg-type]
+            ws_url="wss://example/ws",
+            headers={},
+            access_token="tok",
+            account_id="acc",
+            scheduled_datetime="2026-10-14 12:00:00",
+            timeout_seconds=0.01,
+            dry_run=True,
+        )
+
+    # DispenseStateMachine validation edge cases
+    with pytest.raises(ValueError, match="Unsupported dispense mode"):
+        DispenseStateMachine(mode="invalid", access_token="t", account_id="a")
+    with pytest.raises(DispenseError, match="positive integer"):
+        DispenseStateMachine(
+            mode="unscheduled_dose", access_token="t", account_id="a", hero_pill_id=1, qty=0
+        )
+    with pytest.raises(DispenseError, match="pill ID"):
+        DispenseStateMachine(
+            mode="unscheduled_dose", access_token="t", account_id="a", hero_pill_id=True, qty=1
+        )
+    with pytest.raises(DispenseError, match="account ID"):
+        DispenseStateMachine(
+            mode="unscheduled_dose", access_token="t", account_id=None, hero_pill_id=1, qty=1
+        )

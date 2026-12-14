@@ -164,3 +164,108 @@ def test_prn_journal_retention_and_readback_verification():
             expected,
             identity,
         )
+
+
+def test_journal_non_finite_timestamps_and_storage_errors(tmp_path):
+    from filelock import Timeout as FileLockTimeout
+    from unittest.mock import patch
+
+    from herohealth.journal import compute_scheduled_expiry
+
+    # Non-finite NaN/Inf timestamps must never break retention or cause early pruning
+    sched = normalize_scheduled_journal(
+        {
+            "bad-nan": {
+                "status": "completed",
+                "recorded_at": float("nan"),
+                "expires_at": float("inf"),
+            },
+            "good-ts": {"status": "outcome_unknown", "recorded_at": 100.0},
+            123: {"status": "completed"},  # type: ignore[dict-item]
+            "bad-status": {"status": "weird"},
+        }
+    )
+    assert "bad-nan" in sched
+    assert "expires_at" not in sched["bad-nan"]
+    prune_scheduled_journal(sched, now_ts=9_999_999_999.0)
+    assert "bad-nan" in sched  # recorded_at=0.0 fallback is conservative, not pruned
+    assert "good-ts" not in sched  # 100 + 48h < 9_999_999_999
+    assert compute_scheduled_expiry("not-a-date") is None
+
+    prn = normalize_as_needed_attempts(
+        {
+            "nan-req": {"status": "completed", "recorded_at": float("nan")},
+            "inf-req": {"status": "outcome_unknown", "recorded_at": float("inf")},
+            "bad": "not-a-dict",
+        }
+    )
+    assert prn["nan-req"]["status"] == "completed"
+    assert isinstance(prn["nan-req"]["recorded_at"], float)
+    prune_as_needed_attempts(prn, now_ts=1.0)
+    assert "nan-req" in prn and "inf-req" in prn
+
+    # Storage lock timeout and unreadable/unserializable errors fail closed with DispenseJournalError
+    identity = {"email": "u@example.invalid", "account_id": "a"}
+    fs = FileSessionStore(tmp_path / "locked.json", lock_timeout=0.01)
+    fs.save({"identity": identity})
+    with patch.object(FileSessionStore, "_lock", side_effect=FileLockTimeout("busy")):
+        with pytest.raises(DispenseJournalError, match="lock timed out"):
+            fs.load()
+        with pytest.raises(DispenseJournalError, match="lock timed out"):
+            fs.save({"a": 1})
+
+    with pytest.raises(DispenseJournalError, match="JSON object"):
+        fs.save(["bad"])  # type: ignore[arg-type]
+    with pytest.raises(DispenseJournalError, match="serialize"):
+        fs.save({(1, 2): "bad-key"})  # type: ignore[dict-item]
+
+    dj = DispenseJournal(tmp_path / "dj.json")
+    (tmp_path / "dj.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(DispenseJournalError, match="JSON object"):
+        dj.load()
+    with pytest.raises(DispenseJournalError, match="serialize"):
+        dj.save({(1, 2): "bad-key"})  # type: ignore[dict-item]
+
+    # Verification edge cases
+    import time
+
+    recent_ts = time.time()
+    expected = {"req": {"status": "completed", "recorded_at": recent_ts}}
+    with pytest.raises(DispenseJournalError, match="already pending"):
+        merge_as_needed_records_for_verification(
+            {
+                "identity": identity,
+                "as_needed_dispense_attempts": {
+                    "old": {"status": "outcome_unknown", "recorded_at": recent_ts}
+                },
+            },
+            {"new": {"status": "outcome_unknown", "recorded_at": recent_ts + 1.0}},
+            identity,
+            {"identity": identity},
+        )
+    with pytest.raises(DispenseJournalError, match="no longer awaiting acknowledgement"):
+        merge_as_needed_records_for_verification(
+            {
+                "identity": identity,
+                "as_needed_dispense_attempts": {
+                    "req": {"status": "completed", "recorded_at": recent_ts}
+                },
+            },
+            {"req": {"status": "acknowledged", "recorded_at": recent_ts + 1.0}},
+            identity,
+            {"identity": identity},
+        )
+    with pytest.raises(DispenseJournalError, match="already been handled"):
+        merge_as_needed_records_for_verification(
+            {
+                "identity": identity,
+                "as_needed_dispense_attempts": {
+                    "req": {"status": "completed", "recorded_at": recent_ts}
+                },
+            },
+            {"req": {"status": "completed", "recorded_at": recent_ts + 1.0}},
+            identity,
+            {"identity": identity},
+        )
+    with pytest.raises(DispenseJournalError, match="did not find the attempt journal"):
+        verify_as_needed_readback({"identity": identity}, expected, identity)

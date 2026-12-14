@@ -153,3 +153,34 @@ def test_dose_event_helpers():
     assert latest is not None and latest[0]["event_id"] == 10
     ordered = sort_dose_events(tracked)
     assert dose_event_status(ordered[0]) == "skipped"
+
+    # Malformed and edge-case inputs for events, schedule, and models
+    assert iter_recent_dose_events("bad") == []
+    assert iter_recent_dose_events({"today": "bad", "yesterday": ["bad"]}) == []
+    assert dose_event_datetime({"actual_datetime": "not-a-date"}) == (None, None)
+    assert dose_event_medications({"pills": "bad"}) == []
+    assert dose_event_medications({"pills": ["bad", {"name": ""}]}) == []
+    assert latest_taken_event({"today": [{"status": "taken"}]}) is None
+    assert (
+        sort_dose_events(
+            [{"status": "taken"}, {"status": "taken", "actual_datetime": "2026-10-14T08:00:00Z"}]
+        )[0].get("actual_datetime")
+        is None
+    )
+
+    assert next_recurring_schedule("bad", datetime.now(timezone.utc)) is None
+    assert next_recurring_schedule({"schedules": []}, datetime.now(timezone.utc)) is None
+    assert next_recurring_schedule(
+        {"schedules": ["bad", {"dow": 123, "time": "08:00"}, {"dow": "Mon", "time": "08:00"}]},
+        datetime(2026, 10, 12, 8, 0, tzinfo=timezone.utc),
+    ) == datetime(2026, 10, 19, 8, 0, tzinfo=timezone.utc)
+
+    assert extract_device_metadata("bad").name == "Hero Dispenser"
+    assert (
+        extract_device_metadata({"device_manifest": {"model": "not-int"}}).model == "Hero dispenser"
+    )
+    with pytest.raises(ResponseValidationError):
+        validate_snapshot_payloads({}, {}, {"config": {"pills": "bad"}}, {"dates": []})
+    with pytest.raises(ResponseValidationError):
+        validate_snapshot_payloads({}, {}, {"config": {"pills": []}}, {"dates": "bad"})
+    assert normalize_stats("bad", "also-bad") == {}

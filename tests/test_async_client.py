@@ -733,3 +733,318 @@ async def test_async_client_env_login_ws_wrappers_and_identity_mismatch(tmp_path
     )
     with pytest.raises(DispenseError, match="Scheduled dispense outcome is unknown"):
         await client.dispense_as_needed(10, 1)
+
+
+async def test_async_restart_with_auto_discovered_account_preserves_unknown_hold(tmp_path):
+    from herohealth import AsyncFileSessionStore, DispenseOutcomeUnknown
+
+    store = AsyncFileSessionStore(tmp_path / "persisted.json")
+
+    def handler(_m: str, url: str, _kw: dict[str, Any]) -> FakeAsyncResponse:
+        if "caregiver-patient-list" in url:
+            return FakeAsyncResponse(json_data=[{"account_id": "acct-1"}])
+        if "last-d2d-config" in url:
+            return FakeAsyncResponse(
+                json_data={"config": {"pills": [{"slot": 1, "hero_pill_id": 10, "max_doses": 2}]}}
+            )
+        return FakeAsyncResponse(json_data={})
+
+    class FakeOAuth:
+        async def login_with_password(self, _e: str, _p: str) -> TokenSet:
+            return TokenSet("tok1", "ref1", expires_at=time.time() + 3600)
+
+        async def refresh(self, _r: str) -> TokenSet:
+            return TokenSet("tok2", "ref2", expires_at=time.time() + 3600)
+
+        async def close(self) -> None:
+            return None
+
+    class UnfinishedWS:
+        def __init__(self) -> None:
+            def _m(p: dict[str, Any]) -> Any:
+                return type("M", (), {"type": aiohttp.WSMsgType.TEXT, "data": json.dumps(p)})()
+
+            self._msgs = [
+                _m({"type": "response_authorization", "payload": {"status": "success"}}),
+                _m(
+                    {
+                        "type": "dispense_frontend_preflight_status",
+                        "payload": {
+                            "type": "unscheduled_dose",
+                            "account_id": "acct-1",
+                            "hero_pill_id": 10,
+                            "status": True,
+                            "required_passcode": False,
+                            "max_unscheduled_qty": 2,
+                        },
+                    }
+                ),
+            ]
+
+        async def __aenter__(self) -> UnfinishedWS:
+            return self
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+        def __aiter__(self) -> UnfinishedWS:
+            return self
+
+        async def __anext__(self) -> Any:
+            if not self._msgs:
+                raise StopAsyncIteration
+            return self._msgs.pop(0)
+
+        async def send_json(self, _p: dict[str, Any]) -> None:
+            return None
+
+    sess = FakeAsyncSession(handler)
+    sess.ws_connect = lambda *a, **kw: UnfinishedWS()  # type: ignore[attr-defined]
+
+    c1 = AsyncHeroClient(
+        email="user@example.invalid",
+        password="pw",
+        store=store,
+        session=sess,  # type: ignore[arg-type]
+    )
+    c1.oauth = FakeOAuth()  # type: ignore[assignment]
+    await c1.initialize()
+    assert c1.account_id == "acct-1"
+    with pytest.raises(DispenseOutcomeUnknown):
+        await c1.dispense_as_needed(10, 1, request_id="req-hold", dry_run=False, confirm=True)
+
+    # Simulate process restart WITHOUT explicit account_id
+    c2 = AsyncHeroClient(
+        email="user@example.invalid",
+        password="pw",
+        store=store,
+        session=sess,  # type: ignore[arg-type]
+    )
+    c2.oauth = FakeOAuth()  # type: ignore[assignment]
+    await c2.initialize()
+    assert c2.account_id == "acct-1"
+    assert c2.as_needed_dispense_pending is True
+    assert c2.as_needed_dispense_block_reason("req-hold") == "as_needed_dispense_outcome_unknown"
+
+
+async def test_async_execute_with_auth_retry_no_double_login_and_respects_rate_limit():
+    login_calls = 0
+
+    class FailingOAuth:
+        async def refresh(self, _r: str) -> TokenSet:
+            raise AuthError("revoked")
+
+        async def login_with_password(self, _e: str, _p: str) -> TokenSet:
+            nonlocal login_calls
+            login_calls += 1
+            raise AuthError("bad password")
+
+        async def close(self) -> None:
+            return None
+
+    client = AsyncHeroClient(
+        email="u@example.invalid",
+        password="pw",
+        account_id="acct",
+        tokens=TokenSet("tok", "ref", expires_at=time.time() + 3600),
+        store=AsyncInMemorySessionStore(),
+    )
+    client.oauth = FailingOAuth()  # type: ignore[assignment]
+
+    async def op_auth_fail(_c: AsyncHeroClient) -> None:
+        raise AuthError("401")
+
+    with pytest.raises(AuthError):
+        await client.execute_with_auth_retry(op_auth_fail)
+    assert login_calls == 1
+
+    # RateLimitError is never retried
+    op_calls = 0
+
+    async def op_rate_limit(_c: AsyncHeroClient) -> None:
+        nonlocal op_calls
+        op_calls += 1
+        raise RateLimitError("slow down", retry_after=30)
+
+    client2 = AsyncHeroClient(
+        email="u@example.invalid",
+        password="pw",
+        account_id="acct",
+        tokens=TokenSet("tok", "ref", expires_at=time.time() + 3600),
+    )
+    with pytest.raises(RateLimitError):
+        await client2.execute_with_auth_retry(op_rate_limit)
+    assert op_calls == 1
+
+
+async def test_async_cancellation_and_storage_failure_safety(tmp_path):
+    from herohealth import DispenseJournalError
+
+    class FlakyStore:
+        def __init__(self) -> None:
+            self.data: dict[str, Any] = {}
+            self.mode: str = "ok"
+
+        async def load(self) -> dict[str, Any] | None:
+            return dict(self.data)
+
+        async def save(self, data: dict[str, Any]) -> None:
+            if self.mode == "cancel":
+                raise asyncio.CancelledError
+            if self.mode == "fail":
+                raise OSError("disk full")
+            self.data = dict(data)
+
+    store = FlakyStore()
+    client = AsyncHeroClient(
+        email="u@example.invalid",
+        account_id="acct",
+        store=store,  # type: ignore[arg-type]
+        tokens=TokenSet("tok", expires_at=time.time() + 3600),
+    )
+
+    # CancelledError during start_sent rolls back in-memory start and propagates
+    store.mode = "cancel"
+    with pytest.raises(asyncio.CancelledError):
+        await client.mark_as_needed_start_sent("req-cancel")
+    assert client.as_needed_dispense_pending is False
+
+    with pytest.raises(asyncio.CancelledError):
+        await client.mark_scheduled_start_sent("2099-01-01T12:00:00+00:00")
+    assert client.has_unknown_scheduled_dispense() is False
+
+    # Persist unknown holds cleanly
+    store.mode = "ok"
+    await client.mark_as_needed_start_sent("req-1")
+    await client.mark_scheduled_start_sent("2099-01-01T12:00:00+00:00")
+    assert client.as_needed_dispense_pending is True
+    assert client.has_unknown_scheduled_dispense() is True
+
+    # Failed/cancelled completion or ack MUST preserve outcome_unknown hold
+    store.mode = "fail"
+    with pytest.raises(DispenseJournalError):
+        await client.complete_as_needed_dispense("req-1")
+    assert client.as_needed_dispense_pending is True
+
+    with pytest.raises(DispenseJournalError):
+        await client.acknowledge_as_needed_dispense()
+    assert client.as_needed_dispense_pending is True
+
+    with pytest.raises(DispenseJournalError):
+        await client.mark_scheduled_completed("2099-01-01T12:00:00+00:00")
+    assert client.has_unknown_scheduled_dispense() is True
+
+    store.mode = "cancel"
+    with pytest.raises(asyncio.CancelledError):
+        await client.complete_as_needed_dispense("req-1")
+    assert client.as_needed_dispense_pending is True
+    with pytest.raises(asyncio.CancelledError):
+        await client.acknowledge_as_needed_dispense()
+    assert client.as_needed_dispense_pending is True
+    with pytest.raises(asyncio.CancelledError):
+        await client.mark_scheduled_completed("2099-01-01T12:00:00+00:00")
+    assert client.has_unknown_scheduled_dispense() is True
+
+
+async def test_async_fetch_snapshot_propagates_rate_limit_and_cancelled_error():
+    def handler(_m: str, url: str, _kw: dict[str, Any]) -> FakeAsyncResponse:
+        if "user-flags" in url:
+            return FakeAsyncResponse(status=429, headers={"Retry-After": "45"})
+        if "check-hero-offline" in url:
+            return FakeAsyncResponse(json_data={"hero_offline": False})
+        if "user-status" in url:
+            return FakeAsyncResponse(json_data={"device_timezone": "America/New_York"})
+        if "last-d2d-config" in url:
+            return FakeAsyncResponse(json_data={"config": {"pills": []}})
+        if "home-screen-doses" in url:
+            return FakeAsyncResponse(json_data={"dates": []})
+        return FakeAsyncResponse(json_data={})
+
+    sess = FakeAsyncSession(handler)
+    client = AsyncHeroClient(
+        account_id="acct",
+        session=sess,  # type: ignore[arg-type]
+        tokens=TokenSet("tok", expires_at=9_999_999_999),
+    )
+    with pytest.raises(RateLimitError) as err:
+        await client.fetch_snapshot()
+    assert err.value.retry_after == 45
+
+    # CancelledError in any subtask must propagate
+    def cancel_handler(_m: str, url: str, _kw: dict[str, Any]) -> FakeAsyncResponse:
+        if "user-flags" in url:
+            raise asyncio.CancelledError
+        return handler(_m, url, _kw)
+
+    sess._handler = cancel_handler
+    with pytest.raises(asyncio.CancelledError):
+        await client.fetch_snapshot()
+
+
+async def test_async_ws_requires_explicit_confirm_and_config_use_env(monkeypatch):
+    from herohealth import DispenseError
+
+    monkeypatch.setenv("HERO_ACCOUNT_ID", "env-acct")
+    cfg = HeroClientConfig.from_sources(use_env=True, load_dotenv=False)
+    client = AsyncHeroClient(config=cfg, tokens=TokenSet("tok", expires_at=9_999_999_999))
+    assert client.account_id == "env-acct"
+    assert client._use_env is True
+
+    with pytest.raises(DispenseError, match="Explicit confirmation"):
+        await client.dispense_scheduled_ws("2099-01-01T12:00:00+00:00", dry_run=False)
+    with pytest.raises(DispenseError, match="Explicit confirmation"):
+        await client.dispense_as_needed_ws(101, 1, dry_run=False)
+
+
+async def test_async_oauth_edge_errors_and_close_propagation():
+    # Redirect loop -> AuthError
+    loop_sess = FakeAsyncSession(
+        lambda *_a: FakeAsyncResponse(
+            status=302, headers={"Location": "https://id.herohealth.com/login/"}
+        )
+    )
+    oauth = AsyncOAuthClient(session=loop_sess)  # type: ignore[arg-type]
+    with pytest.raises(AuthError, match="Too many"):
+        await oauth.login_with_password("u@example.invalid", "pw")
+
+    # Missing location on redirect -> AuthError
+    no_loc = FakeAsyncSession(lambda *_a: FakeAsyncResponse(status=302, headers={}))
+    with pytest.raises(AuthError, match="missing destination"):
+        await AsyncOAuthClient(session=no_loc).login_with_password("u@example.invalid", "pw")  # type: ignore[arg-type]
+
+    # Token endpoint redirect -> AuthError
+    tok_redir = FakeAsyncSession(
+        lambda *_a: FakeAsyncResponse(
+            status=302, headers={"Location": "https://id.herohealth.com/"}
+        )
+    )
+    with pytest.raises(AuthError, match="unexpected redirect"):
+        await AsyncOAuthClient(session=tok_redir).refresh("ref")  # type: ignore[arg-type]
+
+    # Connection/timeout errors -> HeroConnectionError
+    class BrokenSess(FakeAsyncSession):
+        def request(self, method: str, url: str, **kwargs: Any) -> FakeAsyncResponse:
+            raise aiohttp.ClientConnectionError("down")
+
+    with pytest.raises(HeroConnectionError):
+        await AsyncOAuthClient(session=BrokenSess(lambda *_: FakeAsyncResponse())).discover()  # type: ignore[arg-type]
+
+    class TimeoutSess(FakeAsyncSession):
+        def request(self, method: str, url: str, **kwargs: Any) -> FakeAsyncResponse:
+            raise TimeoutError("slow")
+
+    with pytest.raises(HeroConnectionError, match="timed out"):
+        await AsyncOAuthClient(session=TimeoutSess(lambda *_: FakeAsyncResponse())).refresh("ref")  # type: ignore[arg-type]
+
+    # Close error propagation on owned sessions
+    class BoomSess:
+        closed = False
+
+        async def close(self) -> None:
+            raise RuntimeError("close boom")
+
+    c = AsyncHeroClient(account_id="acct", tokens=TokenSet("tok"))
+    c._owns_session = True
+    c._session = BoomSess()  # type: ignore[assignment]
+    with pytest.raises(RuntimeError, match="close boom"):
+        await c.close()
