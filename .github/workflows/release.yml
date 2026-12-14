@@ -8,8 +8,7 @@ on:
         description: Request trusted publishing after validation
         type: boolean
         default: false
-permissions:
-  contents: read
+permissions: {}
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false

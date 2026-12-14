@@ -2,8 +2,7 @@ name: Release pull request gate
 on:
   pull_request:
     branches: [main]
-permissions:
-  pull-requests: read
+permissions: {}
 concurrency:
   group: release-pr-gate-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -12,14 +11,18 @@ jobs:
     if: startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pull-requests: read
     steps:
       - name: Require release PR to include latest main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          state="$(gh pr view "${{ github.event.pull_request.number }}" \
-            --repo "${{ github.repository }}" \
+          state="$(gh pr view "$PR_NUMBER" \
+            --repo "$GITHUB_REPOSITORY" \
             --json mergeStateStatus -q .mergeStateStatus)"
           echo "mergeStateStatus=${state}"
           upper="$(printf '%s' "$state" | tr '[:lower:]' '[:upper:]')"

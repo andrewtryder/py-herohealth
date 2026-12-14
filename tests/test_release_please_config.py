@@ -35,3 +35,14 @@ def test_release_please_bootstrap_and_python_strategy():
     assert package["include-v-in-tag"] is True
     assert config["include-component-in-tag"] is False
     assert package["include-component-in-tag"] is False
+    for path in (
+        ".github",
+        "docs",
+        "tests",
+        "CONTRIBUTING.md",
+        "AGENTS.md",
+        "release-please-config.json",
+    ):
+        assert path in package["exclude-paths"]
+    ci_section = next(s for s in package["changelog-sections"] if s["type"] == "ci")
+    assert ci_section["hidden"] is True

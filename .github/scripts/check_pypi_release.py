@@ -5,14 +5,17 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 
+TAG_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+|\.post[0-9]+|\.dev[0-9]+)?$")
+
 
 def main() -> None:
     ref_name = os.environ["GITHUB_REF_NAME"]
-    if not ref_name.startswith("v"):
+    if not TAG_RE.fullmatch(ref_name):
         raise SystemExit(f"Unexpected release ref name: {ref_name!r}")
     version = ref_name.removeprefix("v")
     try:

@@ -14,6 +14,7 @@
 - Never weaken preflight validation, request correlation, duplicate-request protection, unknown-outcome holds, or fail-closed journal error handling.
 - Never run live dispensing or mutation endpoints during automated testing; tests must remain offline with mocked transports or `loopback`-marked local sockets.
 - Never commit Hero credentials, OAuth tokens, cookies, account IDs, or personal health data.
+- Never expose, print, retrieve, or commit CI/release secrets such as `RELEASE_PLEASE_TOKEN`; always retain PyPI Trusted Publishing and protected `pypi` environment approval.
 
 ## Validation
 
@@ -23,4 +24,5 @@ Before completing changes, run:
 - `ruff format --check src tests .github/scripts`
 - `mypy src/herohealth`
 - `pytest -q --cov=herohealth --cov-report=term-missing`
+- `actionlint`
 - `zizmor --offline .github/workflows`
