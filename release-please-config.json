@@ -11,7 +11,14 @@
       "changelog-path": "CHANGELOG.md",
       "include-v-in-tag": true,
       "include-component-in-tag": false,
-      "exclude-paths": [".github", "docs", "tests"],
+      "exclude-paths": [
+        ".github",
+        "docs",
+        "tests",
+        "CONTRIBUTING.md",
+        "AGENTS.md",
+        "release-please-config.json"
+      ],
       "changelog-sections": [
         { "type": "feat", "section": "Features" },
         { "type": "fix", "section": "Bug Fixes" },

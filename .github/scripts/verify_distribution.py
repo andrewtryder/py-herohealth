@@ -64,12 +64,10 @@ def check_metadata(raw: str) -> str:
         assert os.environ.get("GITHUB_REF_NAME") == "v" + metadata["Version"], (
             "Tag/version mismatch"
         )
-        if MANIFEST_SOURCE.is_file():
-            import json as json_module
-
-            manifest = json_module.loads(MANIFEST_SOURCE.read_text())
-            root_version = manifest.get(".")
-            assert root_version == metadata["Version"], "Release Please manifest mismatch"
+        assert MANIFEST_SOURCE.is_file(), "Release Please manifest missing"
+        manifest = json.loads(MANIFEST_SOURCE.read_text())
+        root_version = manifest.get(".")
+        assert root_version == metadata["Version"], "Release Please manifest mismatch"
     return metadata["Version"]
 
 

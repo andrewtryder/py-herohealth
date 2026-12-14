@@ -19,14 +19,14 @@ Please follow the [code of conduct](https://github.com/andrewtryder/py-herohealt
 
 ## Releases
 
-Do not hand-edit `__version__` in [`src/herohealth/__init__.py`](src/herohealth/__init__.py) or bump `.release-please-manifest.json` for a normal release. [Release Please](https://github.com/googleapis/release-please) opens a release pull request on `main` from conventional commits (`fix:` patch, `feat:` minor while pre-1.0).
+Do not hand-edit `__version__` in [`src/herohealth/__init__.py`](src/herohealth/__init__.py) or bump `.release-please-manifest.json` for a normal release. [Release Please](https://github.com/googleapis/release-please) authenticates with `secrets.RELEASE_PLEASE_TOKEN` (matching `ha-herohealth`) and opens a release pull request on `main` from conventional commits (`fix:` patch, `feat:` minor while pre-1.0). CI-only, documentation-only, and test-only maintenance changes are excluded from unnecessary package releases via Conventional Commit rules (`ci:`, `docs:`, `test:`, `chore:`) and `exclude-paths` in `release-please-config.json`.
 
 1. Merge feature and fix pull requests into `main` using Conventional Commits.
 2. Wait for the **Release Please** workflow to open or update the release pull request.
-3. Confirm required CI checks pass on that pull request head (the workflow dispatches **CI** when `GITHUB_TOKEN` would not trigger checks automatically). Wait until the release pull request is up to date with `main` and **Release pull request gate** is green.
+3. Confirm required checks (**CI**, **Pull request title**, **Release pull request gate**, and **HA Compatibility**) pass natively on the release pull request (`pull_request` event). Wait until the release pull request is up to date with `main` and **Release pull request gate** is green.
 4. Review the release pull request changelog and version, then merge it without bypassing required checks or using administrative merge.
-5. Release Please creates the `v*` tag and GitHub Release, then dispatches **Publish** (`release.yml`) on that tag.
-6. **Publish** rebuilds and validates artifacts, confirms the version is not already on PyPI, and stops at the protected `pypi` environment.
+5. Release Please creates the `v*` tag and GitHub Release, which natively triggers **Publish** (`release.yml`) via `push: tags: ['v*']`.
+6. **Publish** rebuilds and validates artifacts (including tag and `.release-please-manifest.json` version alignment), confirms the version is not already on PyPI, and stops at the protected `pypi` environment.
 7. A maintainer approves the `pypi` deployment in the GitHub Actions UI after reviewing the validation summary and SHA-256 manifest. Never approve publication through the API or disable environment protection.
 
-Manual validation: run **Publish** with `publish=false` (default) on a branch to exercise validation without uploading. Trusted publishing is configured for owner `andrewtryder`, repository `py-herohealth`, workflow `release.yml`, environment `pypi`.
+Manual validation: run **Publish** (`workflow_dispatch`) with `publish=false` (default) on a branch to exercise validation without uploading. Trusted publishing is configured for owner `andrewtryder`, repository `py-herohealth`, workflow `release.yml`, environment `pypi`.
