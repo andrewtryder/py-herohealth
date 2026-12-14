@@ -2,6 +2,20 @@
 
 All notable changes are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.3.0](https://github.com/andrewtryder/py-herohealth/compare/v0.2.1...v0.3.0) (2026-12-14)
+
+
+### Features
+
+* add AsyncHeroClient, PRN dispensing, shared protocol core, and persistence interfaces ([22ca5a3](https://github.com/andrewtryder/py-herohealth/commit/22ca5a37fb089950725cc39afd2d83610a442719))
+* consolidate Hero Health SDK with native async support and PRN dispensing ([2df92dd](https://github.com/andrewtryder/py-herohealth/commit/2df92dd3dacb60549f8480e6156c0688b51fc57e))
+
+
+### Bug Fixes
+
+* harden dispensing safety, persistence scoping, and sync/async parity ([02fd89b](https://github.com/andrewtryder/py-herohealth/commit/02fd89bd7b94b70a4c6a98d1147fc5bd964007b0))
+* require journal callbacks on low-level WS dispense and reconcile deferred identity ([946807f](https://github.com/andrewtryder/py-herohealth/commit/946807f6160959613ddf66bf736bf578d72c302d))
+
 ## [0.2.1](https://github.com/andrewtryder/py-herohealth/compare/v0.2.0...v0.2.1) (2026-11-30)
 
 
