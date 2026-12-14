@@ -42,7 +42,7 @@ Documentation = "https://github.com/andrewtryder/py-herohealth#readme"
 Changelog = "https://github.com/andrewtryder/py-herohealth/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=9.2.0", "pytest-asyncio>=1.0.0", "pytest-cov>=7.1.0", "ruff==0.17.6", "mypy==2.4.1", "zizmor==1.33.1", "build", "twine", "pre-commit"]
+dev = ["pytest>=9.2.0", "pytest-asyncio>=1.0.0", "pytest-cov>=7.1.0", "ruff==0.17.7", "mypy==2.4.1", "zizmor==1.33.1", "build", "twine", "pre-commit"]
 
 [project.scripts]
 herohealth = "herohealth.cli:main"
