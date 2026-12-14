@@ -195,7 +195,7 @@ class HeroClient:
         return (self.account_id or "").strip() or "__default__"
 
     def _require_durable_storage(self, action: str) -> None:
-        if not self._persist_tokens and self._store is None:
+        if not self._persist_tokens:
             raise DispenseJournalError(f"Persistent storage is required before {action}")
 
     def _prn_store(self) -> SyncSessionStore:
@@ -214,7 +214,8 @@ class HeroClient:
                 return {}
             accounts = saved.get("accounts")
             if isinstance(accounts, dict):
-                raw = accounts.get(scope_key, {}).get("dispense_journal")
+                acct_data = accounts.get(scope_key)
+                raw = acct_data.get("dispense_journal") if isinstance(acct_data, dict) else None
             else:
                 raw = saved.get("dispense_journal")
             journal = normalize_scheduled_journal(raw, device_tz=self._device_tz)

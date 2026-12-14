@@ -493,6 +493,21 @@ async def test_parity_account_scoping_and_ephemeral_fail_closed(mode: str, tmp_p
             with pytest.raises(DispenseJournalError):
                 ephem.dispense_as_needed(101, 1, confirm=True, dry_run=False)
 
+        with HeroClient(
+            token_path=tmp_path / "tok.json",
+            account_id="acct-a",
+            persist_tokens=False,
+            store=InMemorySessionStore(),
+            http=http,
+            use_env=False,
+            load_dotenv=False,
+        ) as ephem_mem:
+            ephem_mem.tokens = TokenSet("tok", expires_at=9_999_999_999)
+            with pytest.raises(DispenseJournalError):
+                ephem_mem.dispense(confirm=True, dry_run=False)
+            with pytest.raises(DispenseJournalError):
+                ephem_mem.dispense_as_needed(101, 1, confirm=True, dry_run=False)
+
         # Shared directory: account A hold does not block account B
         with HeroClient(
             token_path=tmp_path / "shared.json",

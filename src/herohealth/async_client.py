@@ -268,6 +268,26 @@ class AsyncHeroClient:
     def _require_durable_storage(self, action: str) -> None:
         if not self._persist_tokens or self._ephemeral_default_store:
             raise DispenseJournalError(f"Durable persistent storage is required before {action}")
+        if self._deferred_identity_reconcile:
+            raise DispenseJournalError(
+                "Persisted session identity has not been reconciled; "
+                "call initialize() or set account_id before dispensing"
+            )
+
+    async def _ensure_reconciled_before_dispense(self) -> None:
+        if not self._store_loaded:
+            await self.load_persisted_state()
+        await self.ensure_auth()
+        if self._deferred_identity_reconcile:
+            before_account_id = self.account_id
+            await self._maybe_discover_account()
+            self._ensure_account_ready()
+            await self._reconcile_after_account_discovery(before_account_id)
+        if self._deferred_identity_reconcile:
+            raise DispenseJournalError(
+                "Persisted session identity has not been reconciled; "
+                "call initialize() or set account_id before dispensing"
+            )
 
     async def load_persisted_state(
         self,
@@ -964,6 +984,15 @@ class AsyncHeroClient:
                 "Explicit confirmation (confirm=True, dry_run=False) is required to start dispensing"
             )
         do_start = confirm and not dry_run
+        if do_start:
+            if on_start_sent is None or not callable(on_start_sent):
+                raise DispenseJournalError(
+                    "A durable journal callback (on_start_sent) is required before starting a live dispense"
+                )
+            if self.has_unknown_scheduled_dispense() or self.as_needed_dispense_pending:
+                raise DispenseError(
+                    "Cannot start dispensing while an unresolved dispense outcome is pending"
+                )
         async with self.dispense_lock:
             headers = await self._auth_headers()
             assert self.tokens is not None
@@ -998,6 +1027,15 @@ class AsyncHeroClient:
                 "Explicit confirmation (confirm=True, dry_run=False) is required to start dispensing"
             )
         do_start = confirm and not dry_run
+        if do_start:
+            if on_start_sent is None or not callable(on_start_sent):
+                raise DispenseJournalError(
+                    "A durable journal callback (on_start_sent) is required before starting a live dispense"
+                )
+            if self.has_unknown_scheduled_dispense() or self.as_needed_dispense_pending:
+                raise DispenseError(
+                    "Cannot start dispensing while an unresolved dispense outcome is pending"
+                )
         async with self.dispense_lock:
             headers = await self._auth_headers()
             assert self.tokens is not None
@@ -1029,9 +1067,7 @@ class AsyncHeroClient:
         from datetime import datetime, timezone
 
         async with self.dispense_lock:
-            if not self._store_loaded:
-                await self.load_persisted_state()
-            await self.ensure_auth()
+            await self._ensure_reconciled_before_dispense()
             home = await self.home.doses()
             elig = evaluate_dispense_eligibility(
                 home if isinstance(home, dict) else None,
@@ -1095,9 +1131,7 @@ class AsyncHeroClient:
     ) -> dict[str, Any]:
         """Safety-gated as-needed (PRN) dispense (defaults to ``dry_run=True`` preflight)."""
         async with self.dispense_lock:
-            if not self._store_loaded:
-                await self.load_persisted_state()
-            await self.ensure_auth()
+            await self._ensure_reconciled_before_dispense()
             req_id = request_id or str(uuid.uuid4())
             if reason := self.as_needed_dispense_block_reason(req_id):
                 raise DispenseError(f"As-needed dispense blocked: {reason}")

@@ -1048,3 +1048,147 @@ async def test_async_oauth_edge_errors_and_close_propagation():
     c._session = BoomSess()  # type: ignore[assignment]
     with pytest.raises(RuntimeError, match="close boom"):
         await c.close()
+
+
+async def test_async_ws_requires_on_start_sent_and_blocks_pending_outcomes(tmp_path):
+    from herohealth import AsyncFileSessionStore, DispenseError, DispenseJournalError
+
+    store = AsyncFileSessionStore(tmp_path / "ws_guard.json")
+    client = AsyncHeroClient(
+        account_id="acct",
+        store=store,
+        tokens=TokenSet("tok", expires_at=9_999_999_999),
+    )
+
+    # Live WS helpers reject missing on_start_sent callback
+    with pytest.raises(DispenseJournalError, match="on_start_sent"):
+        await client.dispense_scheduled_ws("2099-01-01T12:00:00+00:00", dry_run=False, confirm=True)
+    with pytest.raises(DispenseJournalError, match="on_start_sent"):
+        await client.dispense_as_needed_ws(101, 1, dry_run=False, confirm=True)
+
+    # Failing on_start_sent aborts before sending dispense_frontend_start
+    def _m(p: dict[str, Any]) -> Any:
+        return type("M", (), {"type": aiohttp.WSMsgType.TEXT, "data": json.dumps(p)})()
+
+    class GuardWS:
+        def __init__(self, msgs: list[Any]) -> None:
+            self.msgs = list(msgs)
+            self.sent: list[dict[str, Any]] = []
+
+        async def __aenter__(self) -> GuardWS:
+            return self
+
+        async def __aexit__(self, *a: object) -> None:
+            return None
+
+        def __aiter__(self) -> GuardWS:
+            return self
+
+        async def __anext__(self) -> Any:
+            if not self.msgs:
+                raise StopAsyncIteration
+            return self.msgs.pop(0)
+
+        async def send_json(self, p: dict[str, Any]) -> None:
+            self.sent.append(p)
+
+    ws_sched = GuardWS(
+        [
+            _m({"type": "response_authorization", "payload": {"status": "success"}}),
+            _m({"type": "dispense_frontend_preflight_status", "payload": {"status": True}}),
+        ]
+    )
+    sess = FakeAsyncSession(lambda *_: FakeAsyncResponse(json_data={}))
+    sess.ws_connect = lambda *a, **kw: ws_sched  # type: ignore[attr-defined]
+    client._session = sess  # type: ignore[assignment]
+
+    async def fail_persist() -> None:
+        raise DispenseJournalError("write failed")
+
+    with pytest.raises(DispenseJournalError, match="write failed"):
+        await client.dispense_scheduled_ws(
+            "2099-01-01T12:00:00+00:00",
+            dry_run=False,
+            confirm=True,
+            on_start_sent=fail_persist,
+        )
+    assert not any(m["type"] == "dispense_frontend_start" for m in ws_sched.sent)
+
+    # Pending scheduled outcome blocks both low-level WS helpers
+    await client.mark_scheduled_start_sent("2099-01-01T12:00:00+00:00")
+    with pytest.raises(DispenseError, match="unresolved dispense outcome"):
+        await client.dispense_scheduled_ws(
+            "2099-01-01T12:00:00+00:00",
+            dry_run=False,
+            confirm=True,
+            on_start_sent=lambda: None,
+        )
+    with pytest.raises(DispenseError, match="unresolved dispense outcome"):
+        await client.dispense_as_needed_ws(
+            101,
+            1,
+            dry_run=False,
+            confirm=True,
+            on_start_sent=lambda: None,
+        )
+
+
+async def test_async_direct_dispense_reconciles_deferred_identity_and_blocks_holds(tmp_path):
+    from datetime import datetime, timezone
+
+    from herohealth import AsyncFileSessionStore, DispenseJournalError
+
+    store = AsyncFileSessionStore(tmp_path / "deferred.json")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await store.save(
+        {
+            "identity": {"email": "u@example.invalid", "account_id": "acct-1"},
+            "tokens": TokenSet("tok", "ref", expires_at=9_999_999_999).to_dict(),
+            "dispense_journal": {
+                now_iso: {"status": "outcome_unknown", "recorded_at": time.time()}
+            },
+            "as_needed_dispense_attempts": {
+                "prn-hold": {"status": "outcome_unknown", "recorded_at": time.time()}
+            },
+        }
+    )
+
+    def handler(_m: str, url: str, _kw: dict[str, Any]) -> FakeAsyncResponse:
+        if "caregiver-patient-list" in url:
+            return FakeAsyncResponse(json_data=[{"account_id": "acct-1"}])
+        if "home-screen-doses" in url:
+            return FakeAsyncResponse(
+                json_data={
+                    "dates": [
+                        {
+                            "times": [
+                                {
+                                    "scheduled_datetime": now_iso,
+                                    "doses": [{"state": "time_to_take"}],
+                                }
+                            ]
+                        }
+                    ]
+                }
+            )
+        return FakeAsyncResponse(json_data={})
+
+    sess = FakeAsyncSession(handler)
+    client = AsyncHeroClient(
+        email="u@example.invalid",
+        store=store,
+        session=sess,  # type: ignore[arg-type]
+    )
+    await client.load_persisted_state()
+    assert client._deferred_identity_reconcile is True
+    with pytest.raises(DispenseJournalError, match="reconciled"):
+        await client.mark_scheduled_start_sent("2099-01-01T12:00:00+00:00")
+
+    # Calling dispense() directly (without initialize()) reconciles identity and preserves holds
+    blocked = await client.dispense(dry_run=False, confirm=True)
+    assert client.account_id == "acct-1"
+    assert client._deferred_identity_reconcile is False
+    assert client.has_unknown_scheduled_dispense() is True
+    assert client.as_needed_dispense_pending is True
+    assert blocked["status"] == "not_eligible"
+    assert blocked["reason"] == "as_needed_dispense_outcome_unknown"
