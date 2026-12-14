@@ -130,12 +130,30 @@ from herohealth import (
     AsNeededDispenseDenied,
     AuthError,
     DispenseError,
+    DispenseJournalError,
     DispenseOutcomeUnknown,
     HeroApiError,
     HeroClient,
     HeroConnectionError,
     RateLimitError,
 )
+
+with HeroClient() as hero:
+    try:
+        hero.login()
+        result = hero.dispense()  # dry_run=True preflight by default
+    except RateLimitError as err:
+        print(f"Rate limited; wait {err.retry_after or 900}s before retrying.")
+    except AuthError:
+        print("Authentication failed; check credentials or tokens.")
+    except DispenseOutcomeUnknown:
+        print("Start was sent but outcome is unconfirmed; inspect dispenser before retrying.")
+    except AsNeededDispenseDenied as err:
+        print(f"PRN preflight denied: {err.reason}")
+    except (DispenseError, DispenseJournalError) as err:
+        print(f"Dispense blocked: {err}")
+    except (HeroConnectionError, HeroApiError) as err:
+        print(f"Hero API request failed: {err}")
 ```
 
 Catch `RateLimitError` before `AuthError` (it is a subclass), and catch `DispenseOutcomeUnknown` and `AsNeededDispenseDenied` before `DispenseError`. Requests are never retried automatically after HTTP 429.

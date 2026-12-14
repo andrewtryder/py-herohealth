@@ -1,23 +1,16 @@
 # Integrations & custom persistence
 
-`herohealth` is designed for Home Assistant (`ha-herohealth`), third-party automation platforms, standalone Python services, and CLI tools.
+`herohealth` is an independent Python SDK built for standalone Python services, third-party automation platforms, CLI tools, and downstream integrations such as Home Assistant (`ha-herohealth`).
 
-## Home Assistant (`ha-herohealth`)
+## Custom persistence (`SyncSessionStore` & `AsyncSessionStore`)
 
-[`ha-herohealth`](https://github.com/andrewtryder/ha-herohealth) consumes `herohealth` from PyPI as an exact pinned dependency and supplies:
-
-1. An isolated per-entry `aiohttp.ClientSession` created via `async_create_clientsession(..., cookie_jar=aiohttp.CookieJar(), auto_cleanup=False)`.
-2. A thin `AsyncSessionStore` adapter wrapping Home Assistant's atomic per-entry `Store` (`hero_health.<entry_id>`).
-
-## Custom `AsyncSessionStore` example
-
-Downstream applications can store tokens and safety-critical dispense journals in any durable backend (SQLite, encrypted vault, Redis, HA `Store`) by implementing `AsyncSessionStore`:
+Applications can store tokens and safety-critical dispense journals in any durable backend (SQLite, encrypted vault, Redis, or an external framework store) by implementing `SyncSessionStore` (for `HeroClient`) or `AsyncSessionStore` (for `AsyncHeroClient`):
 
 ```python
 from typing import Any
-from herohealth import AsyncHeroClient, AsyncSessionStore
+from herohealth import AsyncHeroClient, AsyncSessionStore, HeroClient, SyncSessionStore
 
-class CustomStore:
+class CustomAsyncStore:
     async def load(self) -> dict[str, Any] | None:
         # Load the JSON dictionary for this account, or None if not yet created.
         ...
@@ -26,12 +19,35 @@ class CustomStore:
         # Atomically persist `data` and raise DispenseJournalError on failure.
         ...
 
-assert isinstance(CustomStore(), AsyncSessionStore)
+class CustomSyncStore:
+    def load(self) -> dict[str, Any] | None:
+        ...
+
+    def save(self, data: dict[str, Any]) -> None:
+        ...
+
+assert isinstance(CustomAsyncStore(), AsyncSessionStore)
+assert isinstance(CustomSyncStore(), SyncSessionStore)
 ```
 
-To enforce read-back verification before physical PRN dispensing, ensure `save()` completes durably before returning and `load()` reflects the newly saved state.
+Pass `store=CustomSyncStore()` to `HeroClient(...)` or `store=CustomAsyncStore()` to `AsyncHeroClient(...)`. To enforce read-back verification before physical PRN dispensing, ensure `save()` completes durably before returning and `load()` reflects the newly saved state.
 
-## Injected `aiohttp.ClientSession`
+## HTTP session injection (`httpx.Client` & `aiohttp.ClientSession`)
+
+### Synchronous (`HeroClient`)
+
+```python
+import httpx
+from herohealth import HeroClient
+
+with httpx.Client(timeout=30.0, follow_redirects=False) as http:
+    # Caller owns `http` lifecycle; HeroClient.close() will not close it.
+    with HeroClient(http=http, account_id="acct-123") as client:
+        client.login()
+        doses = client.home.doses()
+```
+
+### Asynchronous (`AsyncHeroClient`)
 
 ```python
 import aiohttp
@@ -51,3 +67,10 @@ async def run(session: aiohttp.ClientSession) -> None:
 ```
 
 Note: When sharing one `aiohttp.ClientSession` for both `session` and `auth_session`, ensure it uses an isolated `aiohttp.CookieJar()` dedicated to this Hero account rather than a shared application cookie jar.
+
+## Downstream consumer: Home Assistant (`ha-herohealth`)
+
+[`ha-herohealth`](https://github.com/andrewtryder/ha-herohealth) is one downstream consumer that installs `herohealth` from PyPI and supplies:
+
+1. An isolated per-entry `aiohttp.ClientSession` created via `async_create_clientsession(..., cookie_jar=aiohttp.CookieJar(), auto_cleanup=False)`.
+2. A Home Assistant `Store` (`hero_health.<entry_id>`) and `HAStoreAdapter` implementing `AsyncSessionStore`.

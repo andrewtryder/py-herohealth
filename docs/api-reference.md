@@ -31,8 +31,9 @@
 - `await AsyncHeroClient.initialize()` — Load store state, authenticate/refresh, discover account.
 - `await AsyncHeroClient.fetch_snapshot(today=None, previous_snapshot=None)` — Concurrently fetch and validate `offline`, `status`, `config`, `doses`, `events`, `stats`, `schedules`, `flags`.
 - `await AsyncHeroClient.execute_with_auth_retry(op)` — Run an async callable with coordinated refresh and password-login fallback on `AuthError`.
-- `HeroClient.dispense(...)` / `await AsyncHeroClient.dispense(...)` — Safety-gated scheduled dispense (`dry_run=True` default).
-- `HeroClient.dispense_as_needed(...)` / `await AsyncHeroClient.dispense_as_needed(...)` — Safety-gated PRN dispense (`dry_run=True` default).
+- `HeroClient.dispense(...)` / `await AsyncHeroClient.dispense(...)` — Safety-gated scheduled dispense (`dry_run=True` default; requires `confirm=True, dry_run=False`).
+- `HeroClient.dispense_as_needed(...)` / `await AsyncHeroClient.dispense_as_needed(...)` — Safety-gated PRN dispense (`dry_run=True` default; requires `confirm=True, dry_run=False`).
+- `await AsyncHeroClient.dispense_scheduled_ws(...)` / `await AsyncHeroClient.dispense_as_needed_ws(...)` — Low-level WebSocket state machine wrappers (`dry_run=True` default; require `confirm=True, dry_run=False` to actuate).
 - `HeroClient.acknowledge_as_needed_dispense()` / `await AsyncHeroClient.acknowledge_as_needed_dispense()` — Clear unresolved PRN hold after physical verification.
 
 ## Domain, schedule, events & persistence modules
