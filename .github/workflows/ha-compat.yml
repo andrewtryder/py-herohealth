@@ -46,8 +46,10 @@ jobs:
           uv venv --python 3.14 .venv-ha-compat
           uv pip install --python .venv-ha-compat/bin/python \
             "pytest-homeassistant-custom-component==0.13.357" \
-            "pytest==9.0.3" "pytest-asyncio==1.4.0" "pytest-cov==7.1.0" "pytest-socket==0.8.0" "ruff==0.17.6"
-          uv pip install --python .venv-ha-compat/bin/python --no-deps -e ../py-herohealth
-          uv pip install --python .venv-ha-compat/bin/python "python-dotenv>=1.2.4,<2" "websockets>=17.4,<18" "filelock>=4.3.1,<5"
+            "pytest==9.0.3" "pytest-asyncio==1.4.0" "pytest-cov==7.1.0" "pytest-socket==0.8.0" "ruff==0.17.6" \
+            ../py-herohealth
+          uv pip check --python .venv-ha-compat/bin/python
+          .venv-ha-compat/bin/python scripts/check_sdk_pin.py --skip-lock-check
           .venv-ha-compat/bin/ruff check .
+          .venv-ha-compat/bin/ruff format --check .
           .venv-ha-compat/bin/pytest --disable-socket --allow-unix-socket
