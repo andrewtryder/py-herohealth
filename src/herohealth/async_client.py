@@ -138,11 +138,15 @@ class AsyncHeroClient:
         self.account_id = self.config.account_id
         self._email = (email or "").strip()
         self._password = password or ""
-        self._use_env = self.config.use_env if config is None else use_env
+        self._use_env = self.config.use_env
         self._persist_tokens = self.config.persist_tokens
         self._token_refresh_margin = token_refresh_margin
         self._device_tz: tzinfo | None = device_tz
         self._account_discovery_unresolved = False
+        self._ephemeral_default_store = store is None and not (
+            self._persist_tokens and (token_path is not None or config is not None)
+        )
+        self._deferred_identity_reconcile = False
 
         if store is not None:
             self._store: AsyncSessionStore = store
@@ -261,47 +265,89 @@ class AsyncHeroClient:
 
     # --- Persistence & Journal Management ----------------------------------
 
-    async def load_persisted_state(self) -> None:
+    def _require_durable_storage(self, action: str) -> None:
+        if not self._persist_tokens or self._ephemeral_default_store:
+            raise DispenseJournalError(f"Durable persistent storage is required before {action}")
+
+    async def load_persisted_state(
+        self,
+        *,
+        force: bool = False,
+        preserve_tokens: bool = False,
+    ) -> None:
         """Load persisted tokens and dispense journals from the configured store."""
-        self._store_loaded = True
-        if not self._persist_tokens:
-            return
-        saved = await self._store.load()
-        if not isinstance(saved, dict):
-            return
-        saved_identity = saved.get("identity")
-        expected_identity = self.identity.to_dict()
-        # Only bind/restore state when identity matches (or legacy SDK cache has no identity).
-        if saved_identity is not None and saved_identity != expected_identity:
-            self._scheduled_journal = {}
-            self._as_needed_attempts = {}
-            return
+        async with self._state_lock:
+            if self._store_loaded and not force:
+                return
+            if not self._persist_tokens:
+                self._store_loaded = True
+                return
+            saved = await self._store.load()
+            if not isinstance(saved, dict):
+                self._store_loaded = True
+                return
+            saved_identity = saved.get("identity")
+            expected_identity = self.identity.to_dict()
+            # Only bind/restore state when identity matches (or legacy SDK cache has no identity).
+            if saved_identity is not None and saved_identity != expected_identity:
+                can_defer = (
+                    not self.account_id
+                    and isinstance(saved_identity, dict)
+                    and bool(saved_identity.get("account_id"))
+                    and (
+                        not expected_identity["email"]
+                        or saved_identity.get("email") == expected_identity["email"]
+                    )
+                )
+                self._deferred_identity_reconcile = can_defer
+                if can_defer and not preserve_tokens and self.tokens is None:
+                    token_data = (
+                        saved.get("tokens")
+                        if "tokens" in saved
+                        else (
+                            saved if ("access_token" in saved or "refresh_token" in saved) else None
+                        )
+                    )
+                    if isinstance(token_data, dict):
+                        try:
+                            loaded_tokens = TokenSet.from_dict(token_data, allow_refresh_only=True)
+                            self._assert_cache_context(loaded_tokens)
+                            self.tokens = loaded_tokens
+                        except (ValueError, TypeError, AuthError):
+                            pass
+                self._scheduled_journal = {}
+                self._as_needed_attempts = {}
+                self._store_loaded = True
+                return
 
-        token_data = (
-            saved.get("tokens")
-            if "tokens" in saved
-            else (saved if ("access_token" in saved or "refresh_token" in saved) else None)
-        )
-        if isinstance(token_data, dict):
-            try:
-                loaded_tokens = TokenSet.from_dict(token_data, allow_refresh_only=True)
-                self._assert_cache_context(loaded_tokens)
-                self.tokens = loaded_tokens
-            except (ValueError, TypeError, AuthError):
-                pass
+            self._deferred_identity_reconcile = False
+            if not preserve_tokens:
+                token_data = (
+                    saved.get("tokens")
+                    if "tokens" in saved
+                    else (saved if ("access_token" in saved or "refresh_token" in saved) else None)
+                )
+                if isinstance(token_data, dict):
+                    try:
+                        loaded_tokens = TokenSet.from_dict(token_data, allow_refresh_only=True)
+                        self._assert_cache_context(loaded_tokens)
+                        self.tokens = loaded_tokens
+                    except (ValueError, TypeError, AuthError):
+                        pass
 
-        self._scheduled_journal = normalize_scheduled_journal(
-            saved.get("dispense_journal"),
-            device_tz=self._device_tz,
-            legacy_last_dispense_id=saved.get("last_dispense_id"),
-            legacy_dispense_attempt=saved.get("dispense_attempt"),
-        )
-        self._as_needed_attempts = normalize_as_needed_attempts(
-            saved.get("as_needed_dispense_attempts")
-        )
-        prune_scheduled_journal(self._scheduled_journal, device_tz=self._device_tz)
-        prune_as_needed_attempts(self._as_needed_attempts)
-        self._sync_legacy_markers()
+            self._scheduled_journal = normalize_scheduled_journal(
+                saved.get("dispense_journal"),
+                device_tz=self._device_tz,
+                legacy_last_dispense_id=saved.get("last_dispense_id"),
+                legacy_dispense_attempt=saved.get("dispense_attempt"),
+            )
+            self._as_needed_attempts = normalize_as_needed_attempts(
+                saved.get("as_needed_dispense_attempts")
+            )
+            prune_scheduled_journal(self._scheduled_journal, device_tz=self._device_tz)
+            prune_as_needed_attempts(self._as_needed_attempts)
+            self._sync_legacy_markers()
+            self._store_loaded = True
 
     def _sync_legacy_markers(self) -> None:
         self._last_dispense_id, self._dispense_attempt = build_legacy_scheduled_markers(
@@ -328,12 +374,17 @@ class AsyncHeroClient:
             state["dispense_attempt"] = self._dispense_attempt
         return state
 
+    async def _save_state_unlocked(self) -> None:
+        if not self._persist_tokens or self._deferred_identity_reconcile:
+            return
+        await self._store.save(self.build_state_snapshot())
+
     async def save_persisted_state(self) -> None:
         """Atomically persist tokens and dispense journals to the configured store."""
-        if not self._persist_tokens:
+        if not self._persist_tokens or self._deferred_identity_reconcile:
             return
         async with self._state_lock:
-            await self._store.save(self.build_state_snapshot())
+            await self._save_state_unlocked()
 
     async def _save_as_needed_and_verify(self, expected_records: dict[str, dict[str, Any]]) -> None:
         async with self._state_lock:
@@ -365,28 +416,70 @@ class AsyncHeroClient:
 
     async def mark_scheduled_start_sent(self, scheduled_datetime: str) -> None:
         """Persist ``outcome_unknown`` before sending a scheduled dispense start frame."""
-        entry: dict[str, Any] = {"status": "outcome_unknown", "recorded_at": time.time()}
-        exp = compute_scheduled_expiry(scheduled_datetime, device_tz=self._device_tz)
-        if exp is not None:
-            entry["expires_at"] = exp
-        self._scheduled_journal[scheduled_datetime] = entry
-        await self.save_persisted_state()
+        self._require_durable_storage("a scheduled dispense can start")
+        async with self._state_lock:
+            previous = self._scheduled_journal.get(scheduled_datetime)
+            entry: dict[str, Any] = {"status": "outcome_unknown", "recorded_at": time.time()}
+            exp = compute_scheduled_expiry(scheduled_datetime, device_tz=self._device_tz)
+            if exp is not None:
+                entry["expires_at"] = exp
+            self._scheduled_journal[scheduled_datetime] = entry
+            try:
+                await self._save_state_unlocked()
+            except asyncio.CancelledError:
+                if previous is None:
+                    self._scheduled_journal.pop(scheduled_datetime, None)
+                else:
+                    self._scheduled_journal[scheduled_datetime] = previous
+                raise
+            except Exception as err:
+                if previous is None:
+                    self._scheduled_journal.pop(scheduled_datetime, None)
+                else:
+                    self._scheduled_journal[scheduled_datetime] = previous
+                raise DispenseJournalError(
+                    "Could not persist scheduled dispense start state"
+                ) from err
 
     async def mark_scheduled_completed(self, scheduled_datetime: str) -> None:
         """Persist a completed scheduled dispense in the journal."""
-        entry: dict[str, Any] = {"status": "completed", "recorded_at": time.time()}
-        exp = compute_scheduled_expiry(scheduled_datetime, device_tz=self._device_tz)
-        if exp is not None:
-            entry["expires_at"] = exp
-        self._scheduled_journal[scheduled_datetime] = entry
-        await self.save_persisted_state()
+        self._require_durable_storage("completing a scheduled dispense")
+        async with self._state_lock:
+            previous = self._scheduled_journal.get(scheduled_datetime)
+            entry: dict[str, Any] = {"status": "completed", "recorded_at": time.time()}
+            exp = compute_scheduled_expiry(scheduled_datetime, device_tz=self._device_tz)
+            if exp is not None:
+                entry["expires_at"] = exp
+            self._scheduled_journal[scheduled_datetime] = entry
+            try:
+                await self._save_state_unlocked()
+            except BaseException as err:
+                if isinstance(previous, dict) and previous.get("status") in {
+                    "start_sent",
+                    "outcome_unknown",
+                }:
+                    self._scheduled_journal[scheduled_datetime] = previous
+                else:
+                    fallback: dict[str, Any] = {
+                        "status": "outcome_unknown",
+                        "recorded_at": (
+                            previous.get("recorded_at", time.time())
+                            if isinstance(previous, dict)
+                            else time.time()
+                        ),
+                    }
+                    if exp is not None:
+                        fallback["expires_at"] = exp
+                    self._scheduled_journal[scheduled_datetime] = fallback
+                if isinstance(err, asyncio.CancelledError):
+                    raise
+                raise DispenseJournalError(
+                    "Could not persist scheduled dispense completion"
+                ) from err
 
     async def mark_as_needed_start_sent(self, request_id: str) -> None:
         """Persist a PRN attempt as ``outcome_unknown`` with read-back verification."""
-        if not self._persist_tokens:
-            raise DispenseJournalError(
-                "Persistent storage is required before a PRN dispense can start"
-            )
+        self._require_durable_storage("a PRN dispense can start")
         if not isinstance(request_id, str) or not request_id:
             raise DispenseJournalError("A PRN request ID is required")
 
@@ -412,8 +505,7 @@ class AsyncHeroClient:
 
     async def complete_as_needed_dispense(self, request_id: str) -> None:
         """Persist completion for a PRN request and clear pending hold."""
-        if not self._persist_tokens:
-            raise DispenseJournalError("Persistent storage is required to complete a PRN dispense")
+        self._require_durable_storage("completing a PRN dispense")
         if not isinstance(request_id, str) or not request_id:
             raise DispenseJournalError("A PRN request ID is required")
 
@@ -527,10 +619,17 @@ class AsyncHeroClient:
         await self.login()
         return self
 
+    async def _reconcile_after_account_discovery(self, before_account_id: str | None) -> None:
+        if self._deferred_identity_reconcile or (not before_account_id and self.account_id):
+            self._deferred_identity_reconcile = False
+            await self.load_persisted_state(force=True, preserve_tokens=True)
+            await self.save_persisted_state()
+
     async def login(self) -> TokenSet:
         """Authenticate using explicit tokens, store, env (if enabled), or password."""
         if not self._store_loaded:
             await self.load_persisted_state()
+        before_account_id = self.account_id
 
         if self._use_env:
             env_tokens = tokens_from_env()
@@ -546,17 +645,20 @@ class AsyncHeroClient:
                     await self.save_persisted_state()
                     await self._maybe_discover_account()
                     self._ensure_account_ready()
+                    await self._reconcile_after_account_discovery(before_account_id)
                     return self.tokens
                 if env_tokens.refresh_token:
                     self.tokens = env_tokens
                     tokens = await self.ensure_auth(force_refresh=True)
                     await self._maybe_discover_account()
                     self._ensure_account_ready()
+                    await self._reconcile_after_account_discovery(before_account_id)
                     return tokens
 
         tokens = await self.ensure_auth()
         await self._maybe_discover_account()
         self._ensure_account_ready()
+        await self._reconcile_after_account_discovery(before_account_id)
         return tokens
 
     async def ensure_auth(
@@ -577,7 +679,10 @@ class AsyncHeroClient:
                 and self.tokens.access_token
                 and not self.tokens.is_expired(leeway=self._token_refresh_margin)
             ):
-                self.tokens._validate()
+                try:
+                    self.tokens._validate()
+                except (ValueError, OverflowError):
+                    raise AuthError("Invalid token data") from None
                 return self.tokens
 
             creds = self._credentials()
@@ -591,7 +696,10 @@ class AsyncHeroClient:
                     email, password = creds
                     self.tokens = await self.oauth.login_with_password(email, password)
                 elif self.tokens is not None and not force_refresh:
-                    self.tokens._validate()
+                    try:
+                        self.tokens._validate()
+                    except (ValueError, OverflowError):
+                        raise AuthError("Invalid token data") from None
                     if self.tokens.expired:
                         raise AuthError("access token expired and cannot be refreshed")
                     return self.tokens
@@ -599,14 +707,16 @@ class AsyncHeroClient:
                     raise AuthError(
                         "No credentials or tokens available. Provide email/password or tokens."
                     )
-            except AuthError as err:
-                if isinstance(err, RateLimitError):
-                    raise
+            except RateLimitError:
+                raise
+            except AuthError:
                 if not force_login and creds is not None:
                     self.tokens = None
                     email, password = creds
                     try:
                         self.tokens = await self.oauth.login_with_password(email, password)
+                    except RateLimitError:
+                        raise
                     except AuthError:
                         await self.save_persisted_state()
                         raise
@@ -614,7 +724,10 @@ class AsyncHeroClient:
                     raise
 
             assert self.tokens is not None
-            self.tokens._validate()
+            try:
+                self.tokens._validate()
+            except (ValueError, OverflowError):
+                raise AuthError("Invalid token data") from None
             await self.save_persisted_state()
             return self.tokens
 
@@ -629,12 +742,7 @@ class AsyncHeroClient:
         except RateLimitError:
             raise
         except AuthError:
-            try:
-                await self.ensure_auth(force_refresh=True)
-            except RateLimitError:
-                raise
-            except AuthError:
-                await self.ensure_auth(force_login=True)
+            await self.ensure_auth(force_refresh=True)
             return await operation(self)
 
     async def discover_accounts(self) -> list[dict[str, Any]]:
@@ -712,6 +820,7 @@ class AsyncHeroClient:
             request_headers=req_headers,
             session_headers=session.headers,
             has_session_cookies=bool(len(session.cookie_jar)),
+            has_session_auth=getattr(session, "_default_auth", None) is not None,
             trailing_slash=trailing_slash,
         )
         if auth:
@@ -802,6 +911,12 @@ class AsyncHeroClient:
             self.user.flags(),
             return_exceptions=True,
         )
+        for result in results:
+            if isinstance(result, BaseException) and not isinstance(result, Exception):
+                raise result
+        for result in results:
+            if isinstance(result, RateLimitError):
+                raise result
         for result in results[:-1]:
             if isinstance(result, AuthError):
                 raise result
@@ -839,10 +954,16 @@ class AsyncHeroClient:
         *,
         timeout_seconds: float = 30,
         completion_timeout_seconds: float = 120,
-        dry_run: bool = False,
+        dry_run: bool = True,
+        confirm: bool = False,
         on_start_sent: Callable[[], Awaitable[None] | None] | None = None,
     ) -> dict[str, Any]:
         """Run the low-level scheduled WebSocket state machine under ``dispense_lock``."""
+        if not dry_run and not confirm:
+            raise DispenseError(
+                "Explicit confirmation (confirm=True, dry_run=False) is required to start dispensing"
+            )
+        do_start = confirm and not dry_run
         async with self.dispense_lock:
             headers = await self._auth_headers()
             assert self.tokens is not None
@@ -855,7 +976,7 @@ class AsyncHeroClient:
                 scheduled_datetime=scheduled_datetime,
                 timeout_seconds=timeout_seconds,
                 completion_timeout_seconds=completion_timeout_seconds,
-                dry_run=dry_run,
+                dry_run=not do_start,
                 on_start_sent=on_start_sent,
             )
 
@@ -867,10 +988,16 @@ class AsyncHeroClient:
         passcode: str | None = None,
         timeout_seconds: float = 30,
         completion_timeout_seconds: float = 120,
-        dry_run: bool = False,
+        dry_run: bool = True,
+        confirm: bool = False,
         on_start_sent: Callable[[], Awaitable[None] | None] | None = None,
     ) -> dict[str, Any]:
         """Run the low-level as-needed WebSocket state machine under ``dispense_lock``."""
+        if not dry_run and not confirm:
+            raise DispenseError(
+                "Explicit confirmation (confirm=True, dry_run=False) is required to start dispensing"
+            )
+        do_start = confirm and not dry_run
         async with self.dispense_lock:
             headers = await self._auth_headers()
             assert self.tokens is not None
@@ -885,7 +1012,7 @@ class AsyncHeroClient:
                 passcode=passcode,
                 timeout_seconds=timeout_seconds,
                 completion_timeout_seconds=completion_timeout_seconds,
-                dry_run=dry_run,
+                dry_run=not do_start,
                 on_start_sent=on_start_sent,
             )
 
@@ -915,12 +1042,6 @@ class AsyncHeroClient:
                 as_needed_dispense_pending=self.as_needed_dispense_pending,
             )
             target = scheduled_datetime or elig.scheduled_datetime
-            if (
-                scheduled_datetime
-                and elig.scheduled_datetime
-                and scheduled_datetime != elig.scheduled_datetime
-            ):
-                raise ValueError("scheduled_datetime must match the eligible dose")
             if not elig.eligible or not target:
                 return {
                     "success": False,
@@ -935,6 +1056,8 @@ class AsyncHeroClient:
                     ),
                 }
             do_start = confirm and not dry_run
+            if do_start:
+                self._require_durable_storage("a scheduled dispense can start")
             headers = await self._auth_headers()
             assert self.tokens is not None
             try:
@@ -954,7 +1077,7 @@ class AsyncHeroClient:
                 )
             except DispenseOutcomeUnknown:
                 raise
-            if result.get("status") == "completed":
+            if do_start and result.get("status") == "completed":
                 await self.mark_scheduled_completed(target)
             return result
 
@@ -990,10 +1113,8 @@ class AsyncHeroClient:
                 raise DispenseError("Requested medication is unavailable for as-needed dispensing")
 
             do_start = confirm and not dry_run
-            if do_start and not self._persist_tokens:
-                raise DispenseJournalError(
-                    "Persistent storage is required before a PRN dispense can start"
-                )
+            if do_start:
+                self._require_durable_storage("a PRN dispense can start")
             headers = await self._auth_headers()
             assert self.tokens is not None
             result = await async_dispense_as_needed_dose(

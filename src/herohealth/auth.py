@@ -244,6 +244,7 @@ class OAuthClient:
         issuer: str = DEFAULT_ISSUER,
         redirect_uri: str = DEFAULT_REDIRECT_URI,
         http: httpx.Client | None = None,
+        request_timeout: float = 60.0,
     ) -> None:
         self.client_id = client_id
         https_origin(issuer)
@@ -255,7 +256,7 @@ class OAuthClient:
             http
             if http is not None
             else httpx.Client(
-                timeout=60.0,
+                timeout=request_timeout,
                 follow_redirects=False,
                 headers={"User-Agent": ANDROID_USER_AGENT},
             )
@@ -369,6 +370,10 @@ class OAuthClient:
         elif tokens.refresh_token != refresh_token:
             tokens.previous_refresh_hash = _refresh_hash(refresh_token)
         return tokens
+
+    def refresh_access_token(self, refresh_token: str) -> TokenSet:
+        """Alias for :meth:`refresh`."""
+        return self.refresh(refresh_token)
 
     def _token_request(
         self,

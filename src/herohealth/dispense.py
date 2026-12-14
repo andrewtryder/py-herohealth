@@ -16,6 +16,8 @@ from typing import Any
 import aiohttp
 from websockets.sync.client import connect as ws_connect
 
+from filelock import FileLock, Timeout as FileLockTimeout
+
 from ._storage import write_private_text
 from .eligibility import DispenseEligibility, evaluate_dispense_eligibility
 from .exceptions import (
@@ -40,12 +42,26 @@ class DispenseJournal:
     """
 
     path: Path
+    lock_timeout: float = 10.0
+
+    def _lock(self) -> FileLock:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        return FileLock(str(self.path.parent / f"{self.path.name}.lock"), timeout=self.lock_timeout)
 
     def load(self) -> dict[str, Any]:
-        if not self.path.exists():
+        try:
+            exists = self.path.exists()
+        except OSError as err:
+            raise DispenseJournalError("Unable to read dispense journal") from err
+        if not exists:
             return {}
         try:
-            raw = self.path.read_text(encoding="utf-8")
+            with self._lock():
+                if not self.path.exists():
+                    return {}
+                raw = self.path.read_text(encoding="utf-8")
+        except FileLockTimeout as err:
+            raise DispenseJournalError("Dispense journal lock timed out") from err
         except OSError as err:
             raise DispenseJournalError("Unable to read dispense journal") from err
         try:
@@ -58,14 +74,34 @@ class DispenseJournal:
 
     def save(self, data: dict[str, Any]) -> None:
         try:
-            write_private_text(self.path, json.dumps(data, indent=2, default=str))
+            payload = json.dumps(data, indent=2, default=str)
+        except (TypeError, ValueError) as err:
+            raise DispenseJournalError("Unable to serialize dispense journal") from err
+        try:
+            with self._lock():
+                write_private_text(self.path, payload)
+        except FileLockTimeout as err:
+            raise DispenseJournalError("Dispense journal lock timed out") from err
         except OSError as err:
             raise DispenseJournalError("Unable to persist dispense journal") from err
 
     def mark(self, scheduled_datetime: str, status: str, **extra: Any) -> None:
-        data = self.load()
-        data[scheduled_datetime] = {"status": status, "updated_at": time.time(), **extra}
-        self.save(data)
+        with self._lock():
+            if self.path.exists():
+                try:
+                    raw = self.path.read_text(encoding="utf-8")
+                    data = json.loads(raw)
+                except (OSError, json.JSONDecodeError) as err:
+                    raise DispenseJournalError("Unable to read dispense journal") from err
+                if not isinstance(data, dict):
+                    raise DispenseJournalError("Dispense journal must be a JSON object")
+            else:
+                data = {}
+            data[scheduled_datetime] = {"status": status, "updated_at": time.time(), **extra}
+            try:
+                write_private_text(self.path, json.dumps(data, indent=2, default=str))
+            except OSError as err:
+                raise DispenseJournalError("Unable to persist dispense journal") from err
 
 
 def dispense_scheduled_dose(
@@ -158,7 +194,14 @@ def _run_sync_dispense(
                 outcome = machine.handle_frame(raw)
                 if outcome.invoke_on_start_sent:
                     if on_start_sent:
-                        on_start_sent()
+                        try:
+                            on_start_sent()
+                        except DispenseJournalError:
+                            raise
+                        except Exception as err:
+                            raise DispenseJournalError(
+                                "Could not persist dispense start state"
+                            ) from err
                     machine.start_sent = True
                     deadline = time.monotonic() + completion_timeout_seconds
                 elif outcome.extend_completion_timeout:
@@ -266,13 +309,13 @@ async def _run_async_dispense(
     on_start_sent: Callable[[], Awaitable[None] | None] | None,
 ) -> dict[str, Any]:
     try:
-        async with session.ws_connect(
-            ws_url,
-            headers=headers,
-            timeout=aiohttp.ClientWSTimeout(ws_close=timeout_seconds),
-        ) as ws:
-            await ws.send_json(machine.initial_frame())
-            async with asyncio.timeout(timeout_seconds) as timeout_scope:
+        async with asyncio.timeout(timeout_seconds) as timeout_scope:
+            async with session.ws_connect(
+                ws_url,
+                headers=headers,
+                timeout=aiohttp.ClientWSTimeout(ws_close=timeout_seconds),
+            ) as ws:
+                await ws.send_json(machine.initial_frame())
                 async for message in ws:
                     if message.type != aiohttp.WSMsgType.TEXT:
                         raise DispenseError("Hero WebSocket closed before dispense completed")
@@ -293,10 +336,22 @@ async def _run_async_dispense(
                     outcome = machine.handle_frame(message.data)
                     if outcome.invoke_on_start_sent:
                         if on_start_sent:
-                            maybe_coro = on_start_sent()
-                            if inspect.isawaitable(maybe_coro):
-                                await maybe_coro
+                            try:
+                                maybe_coro = on_start_sent()
+                                if inspect.isawaitable(maybe_coro):
+                                    await maybe_coro
+                            except asyncio.CancelledError:
+                                raise
+                            except DispenseJournalError:
+                                raise
+                            except Exception as err:
+                                raise DispenseJournalError(
+                                    "Could not persist dispense start state"
+                                ) from err
                         machine.start_sent = True
+                        timeout_scope.reschedule(
+                            asyncio.get_running_loop().time() + completion_timeout_seconds
+                        )
                     if outcome.extend_completion_timeout:
                         timeout_scope.reschedule(
                             asyncio.get_running_loop().time() + completion_timeout_seconds

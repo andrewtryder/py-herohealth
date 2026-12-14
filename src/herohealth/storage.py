@@ -86,7 +86,11 @@ class FileSessionStore:
         return FileLock(str(self.path.parent / f"{self.path.name}.lock"), timeout=self.lock_timeout)
 
     def load(self) -> dict[str, Any] | None:
-        if not self.path.exists():
+        try:
+            exists = self.path.exists()
+        except OSError as err:
+            raise DispenseJournalError("Unable to read persisted session state") from err
+        if not exists:
             return None
         try:
             with self._lock():

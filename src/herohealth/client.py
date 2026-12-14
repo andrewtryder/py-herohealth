@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timezone, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +27,9 @@ from .auth import (
     tokens_from_env,
 )
 from .config import DEFAULT_OAUTH_CLIENT_ID, DEFAULT_OAUTH_ENDPOINT, HeroClientConfig
-from .dispense import DispenseJournal, check_eligibility
+from .dispense import DispenseJournal
 from .eligibility import (
+    evaluate_dispense_eligibility,
     find_loaded_pill,
     has_unknown_scheduled_dispense,
     is_as_needed_enabled,
@@ -41,8 +43,11 @@ from .exceptions import (
 )
 from .journal import (
     as_needed_block_reason,
+    compute_scheduled_expiry,
     normalize_as_needed_attempts,
+    normalize_scheduled_journal,
     prune_as_needed_attempts,
+    prune_scheduled_journal,
 )
 from .models import normalize_medications
 from .protocol import (
@@ -52,7 +57,9 @@ from .protocol import (
     extract_discovered_accounts,
     validate_request_target,
 )
-from .storage import FileSessionStore
+from .storage import FileSessionStore, SyncSessionStore
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class HeroClient:
@@ -76,10 +83,12 @@ class HeroClient:
         config: HeroClientConfig | None = None,
         http: httpx.Client | None = None,
         auth_http: httpx.Client | None = None,
+        store: SyncSessionStore | None = None,
         load_dotenv: bool = True,
         use_env: bool = True,
         persist_tokens: bool = True,
         request_timeout: float = 60.0,
+        device_tz: tzinfo | None = None,
     ) -> None:
         self.config = config or HeroClientConfig.from_sources(
             api_url=api_url,
@@ -102,6 +111,8 @@ class HeroClient:
         self.account_id = self.config.account_id
         self._use_env = self.config.use_env
         self._persist_tokens = self.config.persist_tokens
+        self._store: SyncSessionStore | None = store
+        self._device_tz: tzinfo | None = device_tz
         self._account_discovery_unresolved = False
         self.tokens: TokenSet | None = None
         self._owns_http = http is None
@@ -129,6 +140,7 @@ class HeroClient:
             client_id=self.oauth_client_id,
             issuer=self.oauth_endpoint,
             http=self._auth_http,
+            request_timeout=timeout,
         )
         self.user = api.UserAPI(self)
         self.home = api.HomeAPI(self)
@@ -162,6 +174,8 @@ class HeroClient:
         *,
         dry_run: bool = True,
         confirm: bool = False,
+        timeout_seconds: float = 30,
+        completion_timeout_seconds: float = 120,
     ) -> dict[str, Any]:
         """WebSocket scheduled-dose dispense. Defaults to dry-run (preflight only).
 
@@ -169,22 +183,153 @@ class HeroClient:
         when eligibility shows ``time_to_take``.
         """
         with self._dispense_file_lock():
-            return self._dispense_locked(scheduled_datetime, dry_run=dry_run, confirm=confirm)
+            return self._dispense_locked(
+                scheduled_datetime,
+                dry_run=dry_run,
+                confirm=confirm,
+                timeout_seconds=timeout_seconds,
+                completion_timeout_seconds=completion_timeout_seconds,
+            )
 
-    def _prn_store(self) -> FileSessionStore:
+    def _account_scope_key(self) -> str:
+        return (self.account_id or "").strip() or "__default__"
+
+    def _require_durable_storage(self, action: str) -> None:
+        if not self._persist_tokens and self._store is None:
+            raise DispenseJournalError(f"Persistent storage is required before {action}")
+
+    def _prn_store(self) -> SyncSessionStore:
+        if self._store is not None:
+            return self._store
         return FileSessionStore(self.token_path.parent / "as_needed_journal.json")
+
+    def _scheduled_journal_path(self) -> Path:
+        return self.token_path.parent / "dispense_journal.json"
+
+    def _load_scheduled_journal(self) -> dict[str, dict[str, Any]]:
+        scope_key = self._account_scope_key()
+        if self._store is not None:
+            saved = self._store.load()
+            if not isinstance(saved, dict):
+                return {}
+            accounts = saved.get("accounts")
+            if isinstance(accounts, dict):
+                raw = accounts.get(scope_key, {}).get("dispense_journal")
+            else:
+                raw = saved.get("dispense_journal")
+            journal = normalize_scheduled_journal(raw, device_tz=self._device_tz)
+            prune_scheduled_journal(journal, device_tz=self._device_tz)
+            return journal
+
+        raw_file = DispenseJournal(self._scheduled_journal_path()).load()
+        accounts = raw_file.get("accounts")
+        if isinstance(accounts, dict):
+            raw_scoped = accounts.get(scope_key)
+            if not isinstance(raw_scoped, dict):
+                raw_scoped = {k: v for k, v in raw_file.items() if k != "accounts"}
+        else:
+            raw_scoped = raw_file
+        journal = normalize_scheduled_journal(raw_scoped, device_tz=self._device_tz)
+        prune_scheduled_journal(journal, device_tz=self._device_tz)
+        return journal
+
+    def _mark_scheduled_journal(self, scheduled_datetime: str, status: str, **extra: Any) -> None:
+        self._require_durable_storage("a scheduled dispense can be recorded")
+        scope_key = self._account_scope_key()
+        now_ts = time.time()
+        entry: dict[str, Any] = {"status": status, "recorded_at": now_ts, **extra}
+        exp = compute_scheduled_expiry(scheduled_datetime, device_tz=self._device_tz)
+        if exp is not None:
+            entry["expires_at"] = exp
+
+        if self._store is not None:
+            saved = self._store.load()
+            state = dict(saved) if isinstance(saved, dict) else {}
+            accounts = state.get("accounts")
+            accounts_map = dict(accounts) if isinstance(accounts, dict) else {}
+            acct_state = (
+                dict(accounts_map[scope_key])
+                if isinstance(accounts_map.get(scope_key), dict)
+                else {}
+            )
+            journal = normalize_scheduled_journal(
+                acct_state.get("dispense_journal"), device_tz=self._device_tz
+            )
+            journal[scheduled_datetime] = entry
+            prune_scheduled_journal(journal, device_tz=self._device_tz)
+            acct_state["dispense_journal"] = journal
+            accounts_map[scope_key] = acct_state
+            state["accounts"] = accounts_map
+            self._store.save(state)
+            return
+
+        journal_file = DispenseJournal(self._scheduled_journal_path())
+        raw_file = journal_file.load()
+        accounts = raw_file.get("accounts")
+        accounts_map = dict(accounts) if isinstance(accounts, dict) else {}
+        existing_scoped = accounts_map.get(scope_key)
+        if not isinstance(existing_scoped, dict):
+            existing_scoped = {k: v for k, v in raw_file.items() if k != "accounts"}
+        journal = normalize_scheduled_journal(existing_scoped, device_tz=self._device_tz)
+        journal[scheduled_datetime] = entry
+        prune_scheduled_journal(journal, device_tz=self._device_tz)
+        accounts_map[scope_key] = journal
+        journal_file.save({"accounts": accounts_map})
 
     def _load_prn_attempts(self) -> dict[str, dict[str, Any]]:
         saved = self._prn_store().load()
         if not saved:
             return {}
-        attempts = normalize_as_needed_attempts(saved.get("as_needed_dispense_attempts"))
+        scope_key = self._account_scope_key()
+        accounts = saved.get("accounts")
+        if isinstance(accounts, dict):
+            acct_data = accounts.get(scope_key)
+            if isinstance(acct_data, dict):
+                raw = acct_data.get("as_needed_dispense_attempts")
+            else:
+                raw = saved.get("as_needed_dispense_attempts")
+        else:
+            raw = saved.get("as_needed_dispense_attempts")
+        attempts = normalize_as_needed_attempts(raw)
         prune_as_needed_attempts(attempts)
         return attempts
 
-    def _save_prn_attempts(self, attempts: dict[str, dict[str, Any]]) -> None:
+    def _save_prn_attempts(
+        self,
+        attempts: dict[str, dict[str, Any]],
+        *,
+        verify_keys: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
         prune_as_needed_attempts(attempts)
-        self._prn_store().save({"as_needed_dispense_attempts": attempts})
+        scope_key = self._account_scope_key()
+        store = self._prn_store()
+        saved = store.load()
+        state = dict(saved) if isinstance(saved, dict) else {}
+        accounts = state.get("accounts")
+        accounts_map = dict(accounts) if isinstance(accounts, dict) else {}
+        acct_state = (
+            dict(accounts_map[scope_key]) if isinstance(accounts_map.get(scope_key), dict) else {}
+        )
+        acct_state["as_needed_dispense_attempts"] = dict(attempts)
+        accounts_map[scope_key] = acct_state
+        state["accounts"] = accounts_map
+        state.pop("as_needed_dispense_attempts", None)
+        store.save(state)
+        if verify_keys:
+            reloaded = store.load()
+            if not isinstance(reloaded, dict):
+                raise DispenseJournalError("PRN storage verification failed")
+            reloaded_accts = reloaded.get("accounts")
+            if not isinstance(reloaded_accts, dict) or not isinstance(
+                reloaded_accts.get(scope_key), dict
+            ):
+                raise DispenseJournalError("PRN storage verification failed")
+            reloaded_attempts = reloaded_accts[scope_key].get("as_needed_dispense_attempts")
+            if not isinstance(reloaded_attempts, dict):
+                raise DispenseJournalError("PRN storage verification failed")
+            for req_id, expected in verify_keys.items():
+                if reloaded_attempts.get(req_id) != expected:
+                    raise DispenseJournalError("PRN storage verification failed")
 
     def _dispense_locked(
         self,
@@ -192,23 +337,25 @@ class HeroClient:
         *,
         dry_run: bool,
         confirm: bool,
+        timeout_seconds: float,
+        completion_timeout_seconds: float,
     ) -> dict[str, Any]:
         self.ensure_auth()
         assert self.tokens
         home = self.home.doses()
-        journal_path = self.token_path.parent / "dispense_journal.json"
-        journal = DispenseJournal(journal_path)
+        scheduled_journal = self._load_scheduled_journal()
         prn_attempts = self._load_prn_attempts()
-        elig = check_eligibility(
+        elig = evaluate_dispense_eligibility(
             home if isinstance(home, dict) else None,
-            journal=journal.load(),
+            datetime.now(timezone.utc),
+            requested=scheduled_datetime,
+            journal=scheduled_journal,
+            device_tz=self._device_tz,
             as_needed_dispense_pending=bool(
                 any(r.get("status") == "outcome_unknown" for r in prn_attempts.values())
             ),
         )
         target = scheduled_datetime or elig.scheduled_datetime
-        if scheduled_datetime and scheduled_datetime != elig.scheduled_datetime:
-            raise ValueError("scheduled_datetime must match the eligible dose")
         if not elig.eligible or not target:
             return {
                 "success": False,
@@ -223,9 +370,13 @@ class HeroClient:
                 ),
             }
         do_start = confirm and not dry_run
+        if do_start:
+            self._require_durable_storage("a scheduled dispense can start")
 
         def _mark_start() -> None:
-            journal.mark(target, "start_sent", at=datetime.now(timezone.utc).isoformat())
+            self._mark_scheduled_journal(
+                target, "start_sent", at=datetime.now(timezone.utc).isoformat()
+            )
 
         headers = {
             "accept": "application/json, text/plain, */*",
@@ -240,14 +391,19 @@ class HeroClient:
                 access_token=self.tokens.access_token,
                 account_id=self.account_id,
                 scheduled_datetime=target,
+                timeout_seconds=timeout_seconds,
+                completion_timeout_seconds=completion_timeout_seconds,
                 dry_run=not do_start,
                 on_start_sent=_mark_start if do_start else None,
             )
         except DispenseOutcomeUnknown as err:
-            journal.mark(target, "outcome_unknown", error=str(err))
+            try:
+                self._mark_scheduled_journal(target, "outcome_unknown", error=str(err))
+            except DispenseJournalError as jerr:
+                _LOGGER.warning("Failed to update scheduled outcome_unknown note: %s", jerr)
             raise
-        if result.get("status") == "completed":
-            journal.mark(target, "completed")
+        if do_start and result.get("status") == "completed":
+            self._mark_scheduled_journal(target, "completed")
         return result
 
     def dispense_as_needed(
@@ -259,6 +415,8 @@ class HeroClient:
         passcode: str | None = None,
         dry_run: bool = True,
         confirm: bool = False,
+        timeout_seconds: float = 30,
+        completion_timeout_seconds: float = 120,
     ) -> dict[str, Any]:
         """Safety-gated as-needed (PRN) WebSocket dispense. Defaults to ``dry_run=True``."""
         with self._dispense_file_lock():
@@ -269,6 +427,8 @@ class HeroClient:
                 passcode=passcode,
                 dry_run=dry_run,
                 confirm=confirm,
+                timeout_seconds=timeout_seconds,
+                completion_timeout_seconds=completion_timeout_seconds,
             )
 
     def _dispense_as_needed_locked(
@@ -280,6 +440,8 @@ class HeroClient:
         passcode: str | None,
         dry_run: bool,
         confirm: bool,
+        timeout_seconds: float,
+        completion_timeout_seconds: float,
     ) -> dict[str, Any]:
         self.ensure_auth()
         assert self.tokens
@@ -287,7 +449,7 @@ class HeroClient:
         attempts = self._load_prn_attempts()
         if reason := as_needed_block_reason(attempts, req_id):
             raise DispenseError(f"As-needed dispense blocked: {reason}")
-        scheduled_journal = DispenseJournal(self.token_path.parent / "dispense_journal.json").load()
+        scheduled_journal = self._load_scheduled_journal()
         if has_unknown_scheduled_dispense(scheduled_journal):
             raise DispenseError("Scheduled dispense outcome is unknown")
 
@@ -300,20 +462,16 @@ class HeroClient:
             raise DispenseError("Requested medication is unavailable for as-needed dispensing")
 
         do_start = confirm and not dry_run
-        if do_start and not self._persist_tokens:
-            raise DispenseJournalError(
-                "Persistent storage is required before a PRN dispense can start"
-            )
+        if do_start:
+            self._require_durable_storage("a PRN dispense can start")
 
         def _mark_start() -> None:
             current = self._load_prn_attempts()
             if reason := as_needed_block_reason(current, req_id):
                 raise DispenseJournalError(f"PRN dispense request is blocked: {reason}")
-            current[req_id] = {"status": "outcome_unknown", "recorded_at": time.time()}
-            self._save_prn_attempts(current)
-            reloaded = self._load_prn_attempts()
-            if reloaded.get(req_id, {}).get("status") != "outcome_unknown":
-                raise DispenseJournalError("PRN storage verification failed")
+            record = {"status": "outcome_unknown", "recorded_at": time.time()}
+            current[req_id] = record
+            self._save_prn_attempts(current, verify_keys={req_id: record})
 
         headers = {
             "accept": "application/json, text/plain, */*",
@@ -329,17 +487,22 @@ class HeroClient:
             hero_pill_id=pill["hero_pill_id"],
             qty=quantity,
             passcode=passcode,
+            timeout_seconds=timeout_seconds,
+            completion_timeout_seconds=completion_timeout_seconds,
             dry_run=not do_start,
             on_start_sent=_mark_start if do_start else None,
         )
         if do_start and result.get("status") == "completed":
             current = self._load_prn_attempts()
-            current[req_id] = {"status": "completed", "recorded_at": time.time()}
-            self._save_prn_attempts(current)
+            record = {"status": "completed", "recorded_at": time.time()}
+            current[req_id] = record
+            self._save_prn_attempts(current, verify_keys={req_id: record})
         return result
 
     def acknowledge_as_needed_dispense(self) -> bool:
         """Acknowledge unresolved PRN outcomes after manual physical verification."""
+        if not self._persist_tokens and self._store is None:
+            return False
         with self._dispense_file_lock():
             attempts = self._load_prn_attempts()
             unknowns = [
@@ -350,9 +513,12 @@ class HeroClient:
             if not unknowns:
                 return False
             now_ts = time.time()
+            expected: dict[str, dict[str, Any]] = {}
             for req_id in unknowns:
-                attempts[req_id] = {"status": "acknowledged", "recorded_at": now_ts}
-            self._save_prn_attempts(attempts)
+                record = {"status": "acknowledged", "recorded_at": now_ts}
+                attempts[req_id] = record
+                expected[req_id] = record
+            self._save_prn_attempts(attempts, verify_keys=expected)
             return True
 
     # --- auth ---------------------------------------------------------------

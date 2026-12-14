@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Mapping
 from datetime import tzinfo
@@ -16,6 +17,14 @@ SCHEDULED_FALLBACK_RETENTION_SECONDS = 48 * 60 * 60
 SCHEDULED_STATUSES = frozenset({"start_sent", "outcome_unknown", "completed"})
 AS_NEEDED_STATUSES = frozenset({"outcome_unknown", "completed", "acknowledged"})
 AS_NEEDED_HANDLED_STATUSES = frozenset({"completed", "acknowledged"})
+
+
+def _finite_number(value: Any) -> float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        num = float(value)
+        if math.isfinite(num):
+            return num
+    return None
 
 
 def compute_scheduled_expiry(
@@ -48,20 +57,15 @@ def normalize_scheduled_journal(
             status = entry.get("status")
             if not isinstance(status, str) or status not in SCHEDULED_STATUSES:
                 continue
-            recorded_at_raw = entry.get("recorded_at", 0)
-            recorded_at = (
-                float(recorded_at_raw)
-                if isinstance(recorded_at_raw, (int, float))
-                and not isinstance(recorded_at_raw, bool)
-                else 0.0
-            )
+            recorded_at_num = _finite_number(entry.get("recorded_at", 0))
+            recorded_at = recorded_at_num if recorded_at_num is not None else 0.0
             record: dict[str, Any] = {
                 "status": status,
                 "recorded_at": recorded_at,
             }
-            exp_raw = entry.get("expires_at")
-            if isinstance(exp_raw, (int, float)) and not isinstance(exp_raw, bool):
-                record["expires_at"] = float(exp_raw)
+            exp_num = _finite_number(entry.get("expires_at"))
+            if exp_num is not None:
+                record["expires_at"] = exp_num
             else:
                 exp = compute_scheduled_expiry(sched_str, device_tz=device_tz)
                 if exp is not None:
@@ -103,19 +107,18 @@ def prune_scheduled_journal(
     for sched_str, entry in journal.items():
         if not isinstance(entry, dict):
             continue
-        expire_ts = entry.get("expires_at")
+        expire_ts = _finite_number(entry.get("expires_at"))
         if expire_ts is None:
             expire_ts = compute_scheduled_expiry(sched_str, device_tz=device_tz)
             if expire_ts is not None:
                 entry["expires_at"] = expire_ts
-        if isinstance(expire_ts, (int, float)) and not isinstance(expire_ts, bool):
+        if expire_ts is not None:
             if now > expire_ts:
                 to_delete.append(sched_str)
         else:
-            recorded_at = entry.get("recorded_at", 0)
+            recorded_at = _finite_number(entry.get("recorded_at", 0))
             if (
-                isinstance(recorded_at, (int, float))
-                and not isinstance(recorded_at, bool)
+                recorded_at is not None
                 and recorded_at > 0
                 and now > recorded_at + SCHEDULED_FALLBACK_RETENTION_SECONDS
             ):
@@ -182,14 +185,14 @@ def normalize_as_needed_attempts(value: object) -> dict[str, dict[str, Any]]:
         status = record.get("status")
         if not isinstance(status, str) or status not in AS_NEEDED_STATUSES:
             continue
-        recorded_at = record.get("recorded_at")
-        if not isinstance(recorded_at, (int, float)) or isinstance(recorded_at, bool):
-            # Preserve malformed timestamps conservatively for one fresh retention
-            # window; outcome_unknown records never expire automatically anyway.
+        recorded_at = _finite_number(record.get("recorded_at"))
+        if recorded_at is None:
+            # Preserve malformed or non-finite timestamps conservatively for one fresh
+            # retention window; outcome_unknown records never expire automatically anyway.
             recorded_at = time.time()
         normalized[request_id] = {
             "status": status,
-            "recorded_at": float(recorded_at),
+            "recorded_at": recorded_at,
         }
     return normalized
 
@@ -207,8 +210,8 @@ def prune_as_needed_attempts(
         status = record.get("status")
         if not isinstance(status, str) or status not in AS_NEEDED_HANDLED_STATUSES:
             continue
-        recorded_at = record.get("recorded_at")
-        if not isinstance(recorded_at, (int, float)) or isinstance(recorded_at, bool):
+        recorded_at = _finite_number(record.get("recorded_at"))
+        if recorded_at is None:
             continue
         if now > recorded_at + AS_NEEDED_DISPENSE_ATTEMPT_RETENTION_SECONDS:
             attempts.pop(request_id, None)
