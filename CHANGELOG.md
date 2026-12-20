@@ -2,6 +2,13 @@
 
 All notable changes are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.3.1](https://github.com/andrewtryder/py-herohealth/compare/v0.3.0...v0.3.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* avoid printing OAuth endpoint URL in probe output ([#14](https://github.com/andrewtryder/py-herohealth/issues/14)) ([4f02d54](https://github.com/andrewtryder/py-herohealth/commit/4f02d542c93c805016132accf7e1966308f5f776))
+
 ## [0.3.0](https://github.com/andrewtryder/py-herohealth/compare/v0.2.1...v0.3.0) (2026-12-14)
 
 
