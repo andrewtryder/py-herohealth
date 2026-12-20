@@ -107,7 +107,6 @@ def main(argv: list[str] | None = None) -> int:
             for label, url in [
                 ("cloud", client.api_url),
                 ("rtm", client.rtm_url),
-                ("oauth_meta", client.oauth_endpoint + "/.well-known/oauth-authorization-server"),
             ]:
                 try:
                     r = httpx.get(url, timeout=30)
@@ -118,6 +117,20 @@ def main(argv: list[str] | None = None) -> int:
                     return 3
                 except httpx.HTTPError as e:
                     print(f"{label:12} ERR {e}")
+            # Probed separately and without echoing its URL, so the configured endpoint
+            # (whose name CodeQL classifies as sensitive) is never printed.
+            meta_label = "oauth_meta"
+            try:
+                r = httpx.get(
+                    client.oauth_endpoint + "/.well-known/oauth-authorization-server", timeout=30
+                )
+                raise_if_rate_limited(r, where=meta_label)
+                print(f"{meta_label:12} {r.status_code}")
+            except RateLimitError as e:
+                print(f"rate limited: {e}", file=sys.stderr)
+                return 3
+            except httpx.HTTPError as e:
+                print(f"{meta_label:12} ERR {e}")
             return 0
         try:
             client.login()
