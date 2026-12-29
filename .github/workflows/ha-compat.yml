@@ -43,13 +43,12 @@ jobs:
             echo "ha-herohealth does not declare herohealth in manifest.json on this ref yet; skipping compatibility run."
             exit 0
           fi
-          uv venv --python 3.14 .venv-ha-compat
-          uv pip install --python .venv-ha-compat/bin/python \
-            "pytest-homeassistant-custom-component==0.13.357" \
-            "pytest==9.0.3" "pytest-asyncio==1.4.0" "pytest-cov==7.1.0" "pytest-socket==0.8.0" "ruff==0.17.6" \
-            ../py-herohealth
-          uv pip check --python .venv-ha-compat/bin/python
-          .venv-ha-compat/bin/python scripts/check_sdk_pin.py --skip-lock-check
-          .venv-ha-compat/bin/ruff check .
-          .venv-ha-compat/bin/ruff format --check .
-          .venv-ha-compat/bin/pytest --disable-socket --allow-unix-socket
+          # Install from ha-herohealth's lockfile so transitive HA test deps
+          # (for example habluetooth) stay compatible with the pinned HA release.
+          uv sync --locked
+          uv pip install --python .venv/bin/python ../py-herohealth
+          uv pip check --python .venv/bin/python
+          .venv/bin/python scripts/check_sdk_pin.py --skip-lock-check
+          .venv/bin/ruff check .
+          .venv/bin/ruff format --check .
+          .venv/bin/pytest --disable-socket --allow-unix-socket
